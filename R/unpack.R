@@ -113,7 +113,16 @@ detect_format <- function(path) {
 
 unpack_zip <- function(input, output_dir, members) {
   wanted <- expand_members(utils::unzip(input, list = TRUE)$Name, members, input)
-  utils::unzip(input, files = wanted, exdir = output_dir)
+  # unzip() reports an archive it could not read, or a member it could not
+  # write, as a warning and returns. Left as one, the processed slot would be
+  # recorded as complete while holding nothing, or part of what was asked for.
+  withCallingHandlers(
+    utils::unzip(input, files = wanted, exdir = output_dir),
+    warning = function(w) {
+      stop(sprintf("getaca: extracting '%s' failed: %s.",
+                   basename(input), conditionMessage(w)), call. = FALSE)
+    }
+  )
   output_dir
 }
 

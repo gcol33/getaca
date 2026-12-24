@@ -357,3 +357,34 @@ test_that("a stock processor digests the same on every machine", {
   expect_match(registry_manifest(archive_registry(unpack())),
                "processor unpack", fixed = TRUE, all = FALSE)
 })
+
+# unzip() reports a file it cannot read as a warning and returns, which would
+# record an empty directory as the unpacked archive.
+test_that("a file that is not a zip is an error, not an empty slot", {
+  dir <- withr::local_tempdir()
+  input <- file.path(dir, "backbone.zip")
+  writeLines("not an archive", input)
+  out <- file.path(dir, "out")
+  dir.create(out)
+
+  expect_error(getaca:::unpack_run(input, out, "auto", NULL),
+               "extracting 'backbone.zip' failed")
+})
+
+test_that("a declared archive that cannot be unpacked is never cached as unpacked", {
+  local_fetchable()
+  local_cache()
+  bad <- file.path(withr::local_tempdir(), "backbone-2026-06.zip")
+  writeLines("not an archive", bad)
+  reg <- registry("demopkg", list(
+    resource("backbone", "2026-06",
+             urls = "https://a.invalid/backbone-2026-06.zip",
+             sha256 = getaca:::sha256_file(bad), processor = unpack())
+  ))
+  testthat::local_mocked_bindings(try_one = serves_archive(bad),
+                                  .package = "getaca")
+
+  expect_error(getaca("backbone", registry = reg, quiet = TRUE),
+               "processor 'unpack' failed")
+  expect_null(getaca_info("backbone", registry = reg))
+})
