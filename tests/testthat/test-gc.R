@@ -285,3 +285,51 @@ test_that("a lock nobody is behind any more does not keep bytes alive", {
   getaca_clean(what = "unreferenced")
   expect_false(getaca:::blob_exists(f$sha256))
 })
+
+# A processed entry names what its processor returned. The raw view it was made
+# from, and whatever else the processor wrote, are named by no entry, and where
+# the view is a link it holds the bytes after the store has let them go.
+test_that("removing a processed copy leaves nothing of it in the slot", {
+  local_fetchable()
+  cache <- local_cache()
+  f <- seed_file(withr::local_tempdir(), contents = "payload")
+  proc <- processor("split", function(input, output_dir) {
+    file.copy(input, file.path(output_dir, "other.txt"))
+    out <- file.path(output_dir, "main.txt")
+    file.copy(input, out)
+    out
+  })
+  reg <- demo_registry(f$sha256, processor = proc)
+  testthat::local_mocked_bindings(try_one = serves_file(f), .package = "getaca")
+  getaca("res", registry = reg, quiet = TRUE)
+  slot <- file.path(cache, "demopkg", "res", "1.0")
+  expect_true(file.exists(file.path(slot, "raw", "res-1.0.csv")))
+
+  getaca_clean("res", package = "demopkg", what = "cached")
+
+  expect_equal(length(getaca:::read_index("demopkg")), 0L)
+  expect_false(getaca:::blob_exists(f$sha256))
+  expect_equal(list.files(slot, recursive = TRUE), character())
+})
+
+test_that("removing a processed copy keeps the raw one that is still named", {
+  local_fetchable()
+  cache <- local_cache()
+  f <- seed_file(withr::local_tempdir(), contents = "payload")
+  proc <- processor("copy", function(input, output_dir) {
+    out <- file.path(output_dir, "main.txt")
+    file.copy(input, out)
+    out
+  })
+  reg <- demo_registry(f$sha256, processor = proc)
+  testthat::local_mocked_bindings(try_one = serves_file(f), .package = "getaca")
+  getaca("res", registry = reg, quiet = TRUE)
+  raw <- getaca("res", registry = reg, processed = FALSE, quiet = TRUE)
+
+  getaca:::drop_cached(getaca_info("res", registry = reg))
+
+  expect_null(getaca_info("res", registry = reg))
+  expect_true(file.exists(raw))
+  expect_equal(getaca:::sha256_file(raw), f$sha256)
+  expect_true(getaca_available("res", registry = reg, processed = FALSE))
+})

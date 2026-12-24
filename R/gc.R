@@ -137,6 +137,29 @@ removal_row <- function(package, resource, reason, path) {
 drop_cached <- function(entry) {
   remove_view(entry)
   drop_entry(entry$id, entry$processor_id)
+  drop_unnamed_slot(entry)
+}
+
+# What a version slot holds beyond the paths its entries name. A processed
+# entry names what its processor returned, which may be one file of the tree it
+# wrote, and the raw view the processor read from is named by no entry at all
+# unless the raw artefact was asked for as well. Once the last entry for a
+# version is gone nothing reaches either, and where the view is a link it would
+# go on holding the bytes after the store had let them go.
+#
+# A slot under a lock is left alone: a retrieval places the raw view before it
+# writes the entry that names it.
+drop_unnamed_slot <- function(entry) {
+  id <- entry$id
+  named <- vapply(read_index(id$package), function(e) version_key(e$id),
+                  character(1))
+  if (version_key(id) %in% named || locked(entry)) return(invisible(NULL))
+  slot <- cache_version_dir(id)
+  if (dir.exists(slot)) {
+    remove_path(slot)
+    reseal_blob(entry_blob(entry))
+  }
+  invisible(NULL)
 }
 
 sweep_temp <- function(dry_run) {
