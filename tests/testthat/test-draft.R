@@ -73,6 +73,14 @@ test_that("a location is dispatched on the string alone wherever it can be", {
   expect_identical(pick("10.5281/zenodo.17844561"), "zenodo")
   expect_identical(pick("https://zenodo.org/records/17844561"), "zenodo")
   expect_identical(pick("https://zenodo.org/record/17844561"), "zenodo")
+  expect_identical(pick("https://zenodo.org/records/17844561/"), "zenodo")
+  expect_identical(pick("https://zenodo.org/records/17844561?preview=1"), "zenodo")
+  # One file of a record is that file, not the record it sits in. It is also
+  # the location a drafted Zenodo record names.
+  expect_identical(
+    pick("https://zenodo.org/records/17844561/files/alpha.csv"), "url")
+  expect_identical(
+    pick("https://zenodo.org/records/17844561/files/alpha.csv?download=1"), "url")
   expect_identical(pick("10.6084/m9.figshare.14763051.v1"), "figshare")
   expect_identical(
     pick("https://figshare.com/articles/dataset/Test_data/14763051"), "figshare")

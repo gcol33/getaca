@@ -404,7 +404,10 @@ source_handlers <- function() {
       host = "zenodo.org",
       match = function(x) {
         grepl("^10\\.5281/zenodo\\.[0-9]+$", x) ||
-          grepl("^https://zenodo\\.org/records?/[0-9]+", x)
+          # The record page and nothing below it. A file inside a record is a
+          # plain location for that one file, which is also the form a
+          # drafted record names.
+          grepl("^https://zenodo\\.org/records?/[0-9]+/?([?#].*)?$", x)
       },
       expand = function(loc, target, api) zenodo_files(loc, api)
     ),
