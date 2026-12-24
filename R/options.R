@@ -52,6 +52,8 @@ getaca_policy <- function(policy = NULL) {
   invisible(previous)
 }
 
+POLICIES <- c("bundled", "current", "pinned", "offline")
+
 effective_policy <- function(registry_default = NULL) {
   if (in_r_check() || is_offline_forced()) return("offline")
   opt <- getOption("getaca.policy", NULL)

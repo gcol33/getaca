@@ -44,6 +44,13 @@ resolve_resource <- function(name, package = NULL, registry = NULL,
     )
   }
   policy <- policy %||% effective_policy(reg$policy)
+  if (!is_string(policy) || !policy %in% POLICIES) {
+    stop(sprintf(
+      "getaca: unknown resolution policy '%s'; one of %s.",
+      paste(format(policy), collapse = ", "),
+      paste(sprintf("\"%s\"", POLICIES), collapse = ", ")
+    ), call. = FALSE)
+  }
 
   channel <- switch(policy,
     bundled = reg,
@@ -54,13 +61,19 @@ resolve_resource <- function(name, package = NULL, registry = NULL,
 
   rec <- select_record(channel, name, version)
   if (is.null(rec)) {
-    err_invalid_registry(
+    declared <- vapply(channel$resources, function(r) r$name, character(1))
+    versions <- vapply(channel$resources, function(r) r$version, character(1))
+    # A name that is declared was asked for at a version that is not, which is
+    # a different mistake from asking for a name nobody declared.
+    problem <- if (name %in% declared) {
+      sprintf("package '%s' declares no version '%s' of '%s' (has: %s)",
+              reg$package, paste(format(version), collapse = ", "), name,
+              paste(versions[declared == name], collapse = ", "))
+    } else {
       sprintf("package '%s' declares no resource named '%s' (has: %s)",
-              reg$package, name,
-              paste(unique(vapply(channel$resources, function(r) r$name, character(1))),
-                    collapse = ", ")),
-      package = reg$package
-    )
+              reg$package, name, paste(unique(declared), collapse = ", "))
+    }
+    err_invalid_registry(problem, package = reg$package)
   }
 
   structure(list(

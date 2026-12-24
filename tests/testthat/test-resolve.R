@@ -268,3 +268,32 @@ test_that("a package with no registry says so, naming the conventional path", {
   )
   expect_error(resolve_resource("res", package = "stats"), "inst/getaca/registry.rds")
 })
+
+test_that("a version that is not declared is reported as one, naming those that are", {
+  reg <- registry("demopkg", current = c(res = "2.0"), resources = list(
+    resource("res", "1.0", urls = "https://e.invalid/a", sha256 = strrep("a", 64)),
+    resource("res", "2.0", urls = "https://e.invalid/b", sha256 = strrep("b", 64))
+  ))
+  expect_error(resolve_resource("res", registry = reg, version = "3.0"),
+               "declares no version '3.0' of 'res' \\(has: 1.0, 2.0\\)")
+  expect_error(resolve_resource("res", registry = reg, version = "3.0"),
+               class = "getaca_error_invalid_registry")
+  # A name nobody declared is still reported as a name.
+  expect_error(resolve_resource("other", registry = reg),
+               "declares no resource named 'other' \\(has: res\\)")
+})
+
+test_that("a policy that is not one is refused by name, wherever it was set", {
+  withr::local_envvar(list(NOT_CRAN = "true", GETACA_OFFLINE = "",
+                           GETACA_POLICY = ""))
+  withr::local_options(list(getaca.policy = NULL))
+  reg <- registry("demopkg", list(
+    resource("res", "1.0", urls = "https://e.invalid/a", sha256 = strrep("a", 64))
+  ))
+
+  expect_error(resolve_resource("res", registry = reg, policy = "curent"),
+               "unknown resolution policy 'curent'")
+  withr::local_envvar(list(GETACA_POLICY = "Bundled"))
+  expect_error(resolve_resource("res", registry = reg),
+               "unknown resolution policy 'Bundled'")
+})
