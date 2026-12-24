@@ -43,6 +43,15 @@
   registry judge a version that was published after it. A version resolved
   under `"current"` was collected after the retention period although it was
   the newest one, because the bundled registry did not name it.
+* Sweeping a processed copy that broke keeps the raw one it was made from, so
+  the next `getaca()` call rebuilds the result without a transfer. A raw copy
+  that no cache entry names, which a failing `processor()` leaves as well, is
+  collected by the `"unreferenced"` sweep once it is older than
+  `getaca.temp_days`, or at once with `what = "cached"`.
+* The `"broken"` sweep leaves an entry under an active lock alone, as
+  documented for every sweep.
+* Removing a processed copy removes the whole tree its processor wrote, also
+  where the raw copy stays cached.
 
 # getaca 0.2.0
 

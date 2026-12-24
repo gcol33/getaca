@@ -426,7 +426,7 @@ Five sweeps, cheapest and safest first:
 | `temp` | abandoned transfers in `.tmp/` | `getaca.temp_days` by mtime, default 7 |
 | `superseded` | unpinned versions no registry in reach names any more | `getaca.supersede_days`, default 30 |
 | `lru` | least recently used unpinned entries | only above `getaca.max_bytes`, default 20 GB |
-| `unreferenced` | bytes in the store that no entry names any more | none |
+| `unreferenced` | bytes in the store that no entry names any more, and raw copies in a slot that none names | none for the store, `getaca.temp_days` for a slot |
 
 A sixth, `cached`, is never run unless named. It removes every cached copy
 the `name`, `package` and `version` arguments select, whatever state it is in
@@ -438,6 +438,10 @@ The first four sweeps remove names. `unreferenced` runs last and removes the
 bytes those names were for, once the last one is gone. A blob under an active
 lock is left alone: it belongs to a session that has admitted it and has not
 yet written its entry.
+
+The raw copy a `processor()` read from outlives a processed result that broke or
+a processor that failed, so asking again rebuilds the result without a
+transfer. When nobody asks within `getaca.temp_days`, `unreferenced` takes it.
 
 What an entry names, for this purpose, is the blob it holds together with the
 parts that blob was composed from. Reachability runs over both, so a base stays
@@ -523,7 +527,7 @@ option taking precedence.
 | `getaca.verify_days` | `GETACA_VERIFY_DAYS` | 90 | scheduled re-hash interval |
 | `getaca.supersede_days` | `GETACA_SUPERSEDE_DAYS` | 30 | retention for undeclared versions |
 | `getaca.max_bytes` | `GETACA_MAX_BYTES` | 20 GB | ceiling above which LRU runs |
-| `getaca.temp_days` | `GETACA_TEMP_DAYS` | 7 | when an unfinished transfer is abandoned |
+| `getaca.temp_days` | `GETACA_TEMP_DAYS` | 7 | when an unfinished transfer or an unnamed raw copy is abandoned |
 | `getaca.stall_seconds` | `GETACA_STALL_SECONDS` | 60 | how long a connection may deliver nothing |
 | `getaca.connect_seconds` | `GETACA_CONNECT_SECONDS` | 30 | how long a connection may take to open |
 | `getaca.timeout` | `GETACA_TIMEOUT` | 0, no limit | a limit on a whole transfer, in seconds |

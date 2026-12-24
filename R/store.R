@@ -115,9 +115,14 @@ remove_path <- function(path) {
   identical(unlink(path, recursive = TRUE), 0L)
 }
 
-# Removing a view, and restoring the store invariant the removal broke.
+# Removing a view, and restoring the store invariant the removal broke. The
+# path of a processed entry may be one file of the tree its processor wrote, and
+# the whole tree is that entry's.
 remove_view <- function(entry) {
   ok <- remove_path(entry$path)
+  if (!is.null(entry$processor_id)) {
+    ok <- remove_path(cache_proc_dir(entry$id, entry$processor_id)) && ok
+  }
   reseal_blob(entry_blob(entry))
   ok
 }

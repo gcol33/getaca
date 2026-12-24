@@ -48,7 +48,11 @@ registry this session has read nor the pin file names it, and one of
 them is at least as recent as the registry state it was resolved from
 \item least recently used unpinned resources, only when over the size
 ceiling
-\item bytes in the store that no declaration references any more
+\item bytes in the store that no declaration references any more, and
+raw copies in a version slot that no cache entry names, once those are
+as old as an abandoned transfer. Such a copy stays behind when a
+processed result broke or its processor failed, and saves the transfer
+if the resource is asked for again.
 }
 
 "Superseded" and "not recently used" are different states and age on

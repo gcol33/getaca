@@ -391,3 +391,112 @@ test_that("a version the pin file names is kept", {
 
   expect_equal(nrow(getaca_clean(package = "declaringpkg", what = "superseded")), 0L)
 })
+
+# A processed copy that broke is still wanted, and the raw one beside it is what
+# rebuilds it without a transfer.
+local_broken_processed <- function(env = parent.frame()) {
+  local_fetchable(env)
+  cache <- local_cache(env)
+  f <- seed_file(withr::local_tempdir(.local_envir = env), contents = "payload")
+  proc <- processor("copy", function(input, output_dir) {
+    out <- file.path(output_dir, "main.txt")
+    file.copy(input, out)
+    out
+  })
+  reg <- demo_registry(f$sha256, processor = proc)
+  testthat::with_mocked_bindings(
+    path <- getaca("res", registry = reg, quiet = TRUE),
+    try_one = serves_file(f), .package = "getaca"
+  )
+  getaca:::remove_path(path)
+  list(file = f, registry = reg, path = path,
+       slot = file.path(cache, "demopkg", "res", "1.0"))
+}
+
+no_transfer <- function(...) stop("nothing should have been transferred")
+
+test_that("sweeping a broken processed copy leaves the raw one to rebuild from", {
+  made <- local_broken_processed()
+  getaca:::gc_opportunistic("demopkg")
+  # The grace period runs from the sweep, so a second one changes nothing.
+  getaca:::gc_opportunistic("demopkg")
+  expect_equal(length(getaca:::read_index("demopkg")), 0L)
+
+  testthat::local_mocked_bindings(try_one = no_transfer, .package = "getaca")
+  path <- getaca("res", registry = made$registry, quiet = TRUE)
+  expect_equal(getaca:::sha256_file(path), made$file$sha256)
+})
+
+test_that("a raw copy nothing names is collected once it is old", {
+  made <- local_broken_processed()
+  getaca_clean(package = "demopkg", what = "broken")
+  fresh <- getaca_clean(package = "demopkg", what = "unreferenced", dry_run = TRUE)
+  expect_false("no cache entry names this copy" %in% fresh$reason)
+
+  withr::local_options(list(getaca.temp_days = -1))
+  out <- getaca_clean(package = "demopkg", what = "unreferenced", dry_run = TRUE)
+  expect_true("no cache entry names this copy" %in% out$reason)
+  expect_true(dir.exists(made$slot))
+
+  lock <- getaca:::acquire_lock(made$file$sha256)
+  getaca_clean(package = "demopkg", what = "unreferenced")
+  expect_true(dir.exists(made$slot))
+  getaca:::release_lock(lock)
+
+  getaca_clean(package = "demopkg", what = "unreferenced")
+  expect_false(dir.exists(made$slot))
+  expect_false(getaca:::blob_exists(made$file$sha256))
+})
+
+test_that("a raw copy nothing names goes at once on request", {
+  made <- local_broken_processed()
+  getaca_clean(package = "demopkg", what = "broken")
+
+  other <- getaca_clean("other", package = "demopkg", what = "cached", dry_run = TRUE)
+  expect_false("demopkg/res@1.0" %in% other$resource)
+  out <- getaca_clean("res", package = "demopkg", what = "cached")
+  expect_equal(out$resource[1], "demopkg/res@1.0")
+  expect_false(dir.exists(made$slot))
+})
+
+test_that("an index that cannot be read condemns no slot", {
+  local_cache()
+  f <- seed_file(withr::local_tempdir())
+  seeded <- seed_cache(demo_registry(f$sha256), f)
+  writeLines("damaged", getaca:::index_path("demopkg"))
+
+  withr::local_options(list(getaca.temp_days = -1))
+  getaca_clean(package = "demopkg", what = "unreferenced")
+  expect_true(file.exists(seeded$path))
+})
+
+test_that("a broken entry under a lock is left for a later sweep, with its slot", {
+  made <- local_broken_processed()
+  lock <- getaca:::acquire_lock(made$file$sha256)
+  expect_equal(nrow(getaca_clean(package = "demopkg", what = "broken")), 0L)
+  expect_equal(length(getaca:::read_index("demopkg")), 1L)
+  getaca:::release_lock(lock)
+
+  expect_equal(nrow(getaca_clean(package = "demopkg", what = "broken")), 1L)
+})
+
+test_that("removing a processed copy takes everything its processor wrote", {
+  local_fetchable()
+  cache <- local_cache()
+  f <- seed_file(withr::local_tempdir(), contents = "payload")
+  proc <- processor("split", function(input, output_dir) {
+    file.copy(input, file.path(output_dir, "other.txt"))
+    out <- file.path(output_dir, "main.txt")
+    file.copy(input, out)
+    out
+  })
+  reg <- demo_registry(f$sha256, processor = proc)
+  testthat::local_mocked_bindings(try_one = serves_file(f), .package = "getaca")
+  getaca("res", registry = reg, quiet = TRUE)
+  raw <- getaca("res", registry = reg, processed = FALSE, quiet = TRUE)
+
+  getaca:::drop_cached(getaca_info("res", registry = reg))
+
+  expect_true(file.exists(raw))
+  expect_false(dir.exists(file.path(cache, "demopkg", "res", "1.0", "proc-split")))
+})

@@ -17,7 +17,11 @@
 #'     them is at least as recent as the registry state it was resolved from
 #'   \item least recently used unpinned resources, only when over the size
 #'     ceiling
-#'   \item bytes in the store that no declaration references any more
+#'   \item bytes in the store that no declaration references any more, and
+#'     raw copies in a version slot that no cache entry names, once those are
+#'     as old as an abandoned transfer. Such a copy stays behind when a
+#'     processed result broke or its processor failed, and saves the transfer
+#'     if the resource is asked for again.
 #' }
 #'
 #' "Superseded" and "not recently used" are different states and age on
@@ -73,6 +77,10 @@ getaca_clean <- function(name = NULL, package = NULL,
     removed <- c(removed, list(sweep_temp(dry_run)))
   }
   for (p in pkgs) {
+    if (any(c("cached", "unreferenced") %in% what)) {
+      removed <- c(removed, list(sweep_slots(p, name, version, dry_run,
+                                             on_request = "cached" %in% what)))
+    }
     index <- entries_for(p, name, version)
     if (!length(index)) next
     if ("cached" %in% what) {
@@ -138,32 +146,100 @@ removal_row <- function(package, resource, reason, path) {
 
 # Removing a cached copy: the slot's name for the bytes, then the record that
 # named it. The bytes themselves stay until nothing references them.
-drop_cached <- function(entry) {
+drop_cached <- function(entry, keep_raw = FALSE) {
   remove_view(entry)
   drop_entry(entry$id, entry$processor_id)
-  drop_unnamed_slot(entry)
+  drop_unnamed_slot(entry, keep_raw)
 }
 
-# What a version slot holds beyond the paths its entries name. A processed
-# entry names what its processor returned, which may be one file of the tree it
-# wrote, and the raw view the processor read from is named by no entry at all
-# unless the raw artefact was asked for as well. Once the last entry for a
-# version is gone nothing reaches either, and where the view is a link it would
-# go on holding the bytes after the store had let them go.
+# What a version slot holds beyond the paths its entries name. The raw view a
+# processor read from is named by no entry at all unless the raw artefact was
+# asked for as well. Once the last entry for a version is gone nothing reaches
+# it, and where the view is a link it would go on holding the bytes after the
+# store had let them go.
+#
+# With `keep_raw` a raw view stays, because the resource is still wanted and
+# adopt() can rebuild it from there without a transfer. The slot is dated now,
+# which is what sweep_slots() counts its retention from.
 #
 # A slot under a lock is left alone: a retrieval places the raw view before it
 # writes the entry that names it.
-drop_unnamed_slot <- function(entry) {
+drop_unnamed_slot <- function(entry, keep_raw = FALSE) {
   id <- entry$id
   named <- vapply(read_index(id$package), function(e) version_key(e$id),
                   character(1))
   if (version_key(id) %in% named || locked(entry)) return(invisible(NULL))
   slot <- cache_version_dir(id)
-  if (dir.exists(slot)) {
-    remove_path(slot)
-    reseal_blob(entry_blob(entry))
+  if (!dir.exists(slot)) return(invisible(NULL))
+  if (keep_raw && !is.null(raw_file_for(id))) {
+    Sys.setFileTime(slot, Sys.time())
+    return(invisible(NULL))
   }
+  remove_path(slot)
+  reseal_blob(entry_blob(entry))
   invisible(NULL)
+}
+
+# Slots no entry names: the raw view kept when a processed copy broke, or left
+# by a processor that failed. Each saves a transfer if the resource is asked
+# for again, so it is kept as long as an abandoned transfer is, and goes at
+# once when its removal is requested.
+sweep_slots <- function(package, name, version, dry_run, on_request = FALSE) {
+  slots <- unnamed_slots(package, name, version)
+  if (!on_request) {
+    slots <- Filter(function(id) slot_age_days(id) > setting_temp_days(), slots)
+  }
+  slots <- Filter(function(id) !any(vapply(slot_digests(id), lock_is_live, logical(1))),
+                  slots)
+  if (!length(slots)) return(NULL)
+  reason <- if (on_request) "removed on request" else "no cache entry names this copy"
+  out <- do.call(rbind, lapply(slots, function(id) {
+    removal_row(package, format(id), reason, cache_version_dir(id))
+  }))
+  if (!dry_run) for (id in slots) {
+    shas <- slot_digests(id)
+    remove_path(cache_version_dir(id))
+    for (sha in shas) reseal_blob(sha)
+  }
+  out
+}
+
+# An index that is absent or unreadable names nothing, which is not the same as
+# nothing being named, so then no slot is reported.
+unnamed_slots <- function(package, name = NULL, version = NULL) {
+  index <- tryCatch(suppressWarnings(readRDS(index_path(package))),
+                    error = function(e) NULL)
+  if (!is.list(index)) return(list())
+  named <- vapply(index, function(e) version_key(e$id), character(1))
+  subdirs <- function(path) list.dirs(path, full.names = FALSE, recursive = FALSE)
+  names <- subdirs(cache_pkg_dir(package))
+  if (!is.null(name)) names <- intersect(names, name)
+  ids <- unlist(lapply(names, function(n) {
+    versions <- subdirs(file.path(cache_pkg_dir(package), n))
+    if (!is.null(version)) versions <- intersect(versions, version)
+    lapply(versions, function(v) resource_id(package, n, v))
+  }), recursive = FALSE)
+  Filter(function(id) {
+    !version_key(id) %in% named && length(slot_files(cache_raw_dir(id))) > 0L
+  }, ids)
+}
+
+slot_files <- function(dir) {
+  files <- list.files(dir, full.names = TRUE)
+  files[file.exists(files)]
+}
+
+# Read off the raw bytes, since a slot no entry names has nothing recording
+# which digest it was locked under.
+slot_digests <- function(id) {
+  vapply(slot_files(cache_raw_dir(id)), sha256_file, character(1), USE.NAMES = FALSE)
+}
+
+# A linked view carries the date of its blob, so the directories say when the
+# slot was last worked on.
+slot_age_days <- function(id) {
+  dirs <- list.dirs(cache_version_dir(id))
+  as.numeric(difftime(Sys.time(), max(file.info(dirs)$mtime), units = "days"))
 }
 
 sweep_temp <- function(dry_run) {
@@ -182,12 +258,14 @@ sweep_temp <- function(dry_run) {
 }
 
 sweep_broken <- function(index, dry_run) {
-  bad <- Filter(function(e) !path_exists(e$path) || !cheap_check_ok(e), index)
+  bad <- Filter(function(e) {
+    (!path_exists(e$path) || !cheap_check_ok(e)) && !locked(e)
+  }, index)
   if (!length(bad)) return(NULL)
   out <- do.call(rbind, lapply(bad, function(e) {
     removal_row(e$package, format(e$id), "broken or incomplete", e$path)
   }))
-  if (!dry_run) for (e in bad) drop_cached(e)
+  if (!dry_run) for (e in bad) drop_cached(e, keep_raw = TRUE)
   out
 }
 
