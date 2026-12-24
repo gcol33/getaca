@@ -9,7 +9,8 @@ getaca_info(
   package = NULL,
   registry = NULL,
   version = NULL,
-  processed = TRUE
+  processed = TRUE,
+  policy = NULL
 )
 }
 \arguments{
@@ -27,6 +28,9 @@ hold an analysis to one release.}
 
 \item{processed}{Apply the declared \code{\link[=processor]{processor()}}, when there is one, and
 return the processed path. \code{FALSE} returns the raw artefact.}
+
+\item{policy}{Resolution policy for this call. Defaults to
+\code{\link[=getaca_policy]{getaca_policy()}}. No policy makes this function reach the network.}
 }
 \value{
 A \code{getaca_entry}, or \code{NULL} when the resource is not cached.
@@ -50,4 +54,14 @@ a bug report.
 The registry state appears as a \code{\link[=registry_digest]{registry_digest()}}, so the declaration that
 resolved the resource can be identified exactly rather than by a number
 someone kept in step by hand.
+
+Nothing is transferred to answer. The name is resolved through the policy in
+force as far as that can be done locally: the bundled registry, the pin file
+under \code{"pinned"}, and under \code{"current"} the remote registry where this
+session has already fetched it. A bare name therefore means the version
+\code{\link[=getaca]{getaca()}} would return with the network gone.
+
+An explicit \code{version} that this resolution does not declare is looked up in
+the cache directly, so a copy fetched through a remote registry or a pin
+file stays reportable after the declaration that named it is out of reach.
 }

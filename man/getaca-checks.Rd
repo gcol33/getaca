@@ -12,7 +12,8 @@ getaca_available(
   package = NULL,
   registry = NULL,
   version = NULL,
-  processed = TRUE
+  processed = TRUE,
+  policy = NULL
 )
 
 getaca_optional(
@@ -29,7 +30,8 @@ getaca_skip_if_unavailable(
   package = NULL,
   registry = NULL,
   version = NULL,
-  processed = TRUE
+  processed = TRUE,
+  policy = NULL
 )
 }
 \arguments{
@@ -47,6 +49,9 @@ hold an analysis to one release.}
 
 \item{processed}{Apply the declared \code{\link[=processor]{processor()}}, when there is one, and
 return the processed path. \code{FALSE} returns the raw artefact.}
+
+\item{policy}{Resolution policy for this call. Defaults to
+\code{\link[=getaca_policy]{getaca_policy()}}.}
 
 \item{quiet}{Report nothing for this call, whatever \code{\link[=getaca_progress]{getaca_progress()}} is
 set to.}
@@ -73,11 +78,18 @@ context without writing its own availability logic.
 \item{\code{\link[=getaca_available]{getaca_available()}}}{Is this resource usable right now, without
 touching the network? Returns a logical.}
 \item{\code{\link[=getaca_optional]{getaca_optional()}}}{Give me the path if you have it. Returns
-\code{NULL} with a message otherwise, and never errors. For examples and
-vignettes.}
+\code{NULL} with a message otherwise, and never errors: whatever stops the
+retrieval, a failing \code{\link[=processor]{processor()}} or a lock that was never released
+included, is reported in the message. For examples and vignettes.}
 \item{\code{\link[=getaca_skip_if_unavailable]{getaca_skip_if_unavailable()}}}{Skip this test, naming the missing
 dependency and how to prefetch it. For testthat.}
 }
+
+\code{getaca_available()} and \code{getaca_skip_if_unavailable()} resolve the name the
+way \code{\link[=getaca]{getaca()}} would with the network gone: through the bundled registry,
+the pin file under \code{"pinned"}, and under \code{"current"} the remote registry
+where this session has already fetched it. \code{TRUE} therefore means a call to
+\code{\link[=getaca]{getaca()}} with the same arguments returns without a transfer.
 }
 \examples{
 getaca_available("nothing-here", package = "getaca")

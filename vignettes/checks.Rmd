@@ -124,8 +124,9 @@ time, so `getaca` does not depend on a test framework in order to help tests.
 #' }
 ```
 
-`getaca_optional()` catches every `getaca_error` and returns `NULL` with a
-message, so an example runs to completion on a machine that has nothing. This
+`getaca_optional()` catches whatever stops the retrieval and returns `NULL`
+with a message, so an example runs to completion on a machine that has
+nothing, and equally on one where a processor fails. This
 vignette is built with the network switched off, which is the same path a
 check machine takes:
 

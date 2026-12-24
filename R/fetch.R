@@ -210,11 +210,32 @@ request_processor <- function(request) {
   if (isTRUE(request$processed)) request$res$record$processor else NULL
 }
 
+# The cache entry a resolution names: the processed one where the record
+# declares a processor and it was asked for, the raw one otherwise.
+resolved_entry <- function(res, processed = TRUE) {
+  proc <- request_processor(list(res = res, processed = processed))
+  get_entry(res$id, if (is.null(proc)) NULL else proc$id)
+}
+
+# What the cache holds for a version, found without a declaration to say which
+# processor belongs to it. The processed copy answers when one was asked for
+# and exists, the raw one otherwise, and the newest where a processor has been
+# replaced since.
+held_entry <- function(package, name, version, processed = TRUE) {
+  hits <- Filter(function(e) {
+    identical(e$id$name, name) && identical(e$id$version, version)
+  }, read_index(package))
+  derived <- vapply(hits, function(e) !is.null(e$processor_id), logical(1))
+  hits <- if (isTRUE(processed) && any(derived)) hits[derived] else hits[!derived]
+  if (!length(hits)) return(NULL)
+  fetched <- vapply(hits, function(e) as.numeric(e$fetched_at), numeric(1))
+  hits[[which.max(fetched)]]
+}
+
 # The path a request is answered with when the cache already holds it, checked
 # against the declaration in force, and NULL when it does not.
 cached_path <- function(request) {
-  proc <- request_processor(request)
-  entry <- get_entry(request$res$id, if (is.null(proc)) NULL else proc$id)
+  entry <- resolved_entry(request$res, request$processed)
   if (is.null(entry) || !path_exists(entry$path)) return(NULL)
   validate_cached(entry, request$res$record, force = request$verify)$path
 }
@@ -331,7 +352,19 @@ err_offline <- function(id, why, call = NULL) {
 #' resolved the resource can be identified exactly rather than by a number
 #' someone kept in step by hand.
 #'
+#' Nothing is transferred to answer. The name is resolved through the policy in
+#' force as far as that can be done locally: the bundled registry, the pin file
+#' under `"pinned"`, and under `"current"` the remote registry where this
+#' session has already fetched it. A bare name therefore means the version
+#' [getaca()] would return with the network gone.
+#'
+#' An explicit `version` that this resolution does not declare is looked up in
+#' the cache directly, so a copy fetched through a remote registry or a pin
+#' file stays reportable after the declaration that named it is out of reach.
+#'
 #' @inheritParams getaca
+#' @param policy Resolution policy for this call. Defaults to
+#'   [getaca_policy()]. No policy makes this function reach the network.
 #' @return A `getaca_entry`, or `NULL` when the resource is not cached.
 #'   Printing one shows the full record. `as.data.frame()` gives the same
 #'   record as one row, for a report or for binding several together, with the
@@ -342,11 +375,22 @@ err_offline <- function(id, why, call = NULL) {
 #'   identity as `package/name@version`.
 #' @export
 getaca_info <- function(name, package = NULL, registry = NULL, version = NULL,
-                        processed = TRUE) {
-  res <- resolve_resource(name, package = package, registry = registry,
-                          policy = "offline", version = version)
-  proc <- if (processed) res$record$processor else NULL
-  get_entry(res$id, if (is.null(proc)) NULL else proc$id)
+                        processed = TRUE, policy = NULL) {
+  res <- tryCatch(
+    resolve_record(name, package = package, registry = registry,
+                   policy = policy, version = version, transfer = FALSE),
+    getaca_error_invalid_registry = function(e) e
+  )
+  if (!inherits(res, "condition")) return(resolved_entry(res, processed))
+
+  # Not declared where resolution looked, which for an explicit version leaves
+  # the cache itself to say whether those bytes are here.
+  owner <- if (is.null(registry)) package else registry$package
+  held <- if (is_string(version) && is_string(owner)) {
+    held_entry(owner, name, version, processed)
+  }
+  if (is.null(held)) stop(res)
+  held
 }
 
 #' What is declared, and what is cached

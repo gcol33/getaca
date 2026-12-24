@@ -10,8 +10,9 @@
 #'   \item{[getaca_available()]}{Is this resource usable right now, without
 #'     touching the network? Returns a logical.}
 #'   \item{[getaca_optional()]}{Give me the path if you have it. Returns
-#'     `NULL` with a message otherwise, and never errors. For examples and
-#'     vignettes.}
+#'     `NULL` with a message otherwise, and never errors: whatever stops the
+#'     retrieval, a failing [processor()] or a lock that was never released
+#'     included, is reported in the message. For examples and vignettes.}
 #'   \item{[getaca_skip_if_unavailable()]}{Skip this test, naming the missing
 #'     dependency and how to prefetch it. For testthat.}
 #' }
@@ -19,6 +20,13 @@
 #' @name getaca-checks
 NULL
 
+#' @details
+#' `getaca_available()` and `getaca_skip_if_unavailable()` resolve the name the
+#' way [getaca()] would with the network gone: through the bundled registry,
+#' the pin file under `"pinned"`, and under `"current"` the remote registry
+#' where this session has already fetched it. `TRUE` therefore means a call to
+#' [getaca()] with the same arguments returns without a transfer.
+#'
 #' @rdname getaca-checks
 #' @inheritParams getaca
 #' @return `getaca_available()` returns `TRUE` when the resource is cached and
@@ -28,10 +36,13 @@ NULL
 #' @examples
 #' getaca_available("nothing-here", package = "getaca")
 getaca_available <- function(name, package = NULL, registry = NULL,
-                             version = NULL, processed = TRUE) {
+                             version = NULL, processed = TRUE, policy = NULL) {
   entry <- tryCatch(
-    getaca_info(name, package = package, registry = registry,
-                version = version, processed = processed),
+    resolved_entry(
+      resolve_record(name, package = package, registry = registry,
+                     policy = policy, version = version, transfer = FALSE),
+      processed
+    ),
     error = function(e) NULL
   )
   if (is.null(entry)) return(FALSE)
@@ -47,7 +58,7 @@ getaca_optional <- function(name, package = NULL, registry = NULL,
   tryCatch(
     getaca(name, package = package, registry = registry, version = version,
            processed = processed, quiet = quiet),
-    getaca_error = function(e) {
+    error = function(e) {
       message(sprintf(
         "getaca: '%s' is not available here, so this output is abbreviated.\n%s",
         name, conditionMessage(e)
@@ -62,10 +73,12 @@ getaca_optional <- function(name, package = NULL, registry = NULL,
 #'   a testthat skip.
 #' @export
 getaca_skip_if_unavailable <- function(name, package = NULL, registry = NULL,
-                                       version = NULL, processed = TRUE) {
+                                       version = NULL, processed = TRUE,
+                                       policy = NULL) {
   need_suggested("testthat", "getaca_skip_if_unavailable()")
   if (getaca_available(name, package = package, registry = registry,
-                       version = version, processed = processed)) {
+                       version = version, processed = processed,
+                       policy = policy)) {
     return(invisible(NULL))
   }
   where <- package %||% (if (!is.null(registry)) registry$package else "<registry>")
