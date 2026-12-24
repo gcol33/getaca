@@ -46,7 +46,7 @@
 #' options(getaca.policy = old)
 getaca_policy <- function(policy = NULL) {
   if (is.null(policy)) return(effective_policy())
-  policy <- match.arg(policy, c("bundled", "current", "pinned", "offline"))
+  policy <- match.arg(policy, POLICIES)
   previous <- getOption("getaca.policy", NULL)
   options(getaca.policy = policy)
   invisible(previous)
