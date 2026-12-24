@@ -52,6 +52,10 @@
   documented for every sweep.
 * Removing a processed copy removes the whole tree its processor wrote, also
   where the raw copy stays cached.
+* `unpack()` raises an error for a single compressed file whose content is not
+  in the compression its name or `format` states, and names the one it found. A
+  plain file under a `.gz` name was cached unchanged, and one that is not
+  bzip2 or xz as an empty file.
 
 # getaca 0.2.0
 

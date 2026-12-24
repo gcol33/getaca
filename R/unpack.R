@@ -12,7 +12,9 @@
 #'
 #' A compressed single file is written under its own name with the compression
 #' extension removed, so `backbone-2026-06.csv.gz` unpacks to
-#' `backbone-2026-06.csv`. Archives keep the layout they were packed with.
+#' `backbone-2026-06.csv`. Archives keep the layout they were packed with. A
+#' file whose content is not in the compression its name or `format` states is
+#' an error.
 #'
 #' The id encodes the settings, because the id is what the cache slot and the
 #' registry manifest are keyed on: `unpack()` is `"unpack"`, `unpack("zip")` is
@@ -56,7 +58,7 @@ check_members <- function(members, format) {
     stop("getaca: `members` must be a character vector of names inside the archive.",
          call. = FALSE)
   }
-  if (format %in% ONE_FILE_FORMATS) {
+  if (format %in% names(COMPRESSIONS)) {
     stop(sprintf(
       "getaca: `members` does not apply to format '%s', which holds a single file.",
       format), call. = FALSE)
@@ -64,7 +66,14 @@ check_members <- function(members, format) {
   sort(unique(members))
 }
 
-ONE_FILE_FORMATS <- c("gzip", "bzip2", "xz")
+# The single-file compressions: how each is read, and the bytes a file of that
+# kind opens with. xzfile() reads the older lzma container too.
+COMPRESSIONS <- list(
+  gzip  = list(open = gzfile, magic = list(c(0x1f, 0x8b))),
+  bzip2 = list(open = bzfile, magic = list(c(0x42, 0x5a, 0x68))),
+  xz    = list(open = xzfile, magic = list(c(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00),
+                                           c(0x5d, 0x00, 0x00)))
+)
 
 # The id keys the processed slot and renders into the registry manifest, so it
 # has to separate settings that produce different bytes and to be the same on
@@ -82,7 +91,7 @@ unpack_id <- function(format, members) {
 
 unpack_run <- function(input, output_dir, format, members) {
   format <- if (identical(format, "auto")) detect_format(input) else format
-  if (format %in% ONE_FILE_FORMATS) {
+  if (format %in% names(COMPRESSIONS)) {
     decompress_file(input, output_dir, format)
   } else if (identical(format, "zip")) {
     unpack_zip(input, output_dir, members)
@@ -162,10 +171,45 @@ expand_members <- function(available, members, input) {
 
 # Streamed rather than read whole: these are the files that are too big to ship
 # in a package, and a decompressed copy of one need never be in memory at once.
+#
+# R's connections do not refuse a file of another kind: gzfile() passes a plain
+# one through unchanged, and bzfile() and xzfile() warn and deliver nothing. A
+# warning while reading likewise means the output is not what was packed.
 decompress_file <- function(input, output_dir, format) {
-  opener <- switch(format, gzip = gzfile, bzip2 = bzfile, xz = xzfile)
+  check_compression(input, format)
   output <- file.path(output_dir, decompressed_name(input))
+  withCallingHandlers(
+    copy_decompressed(input, output, COMPRESSIONS[[format]]$open),
+    warning = function(w) {
+      stop(sprintf("getaca: decompressing '%s' failed: %s.",
+                   basename(input), conditionMessage(w)), call. = FALSE)
+    }
+  )
+  output
+}
 
+check_compression <- function(input, format) {
+  found <- compression_of(input)
+  if (identical(found, format)) return(invisible(NULL))
+  stop(sprintf(
+    "getaca: '%s' is not a %s file; its content is %s.%s",
+    basename(input), format,
+    if (is.na(found)) "in none of the compressions unpack() reads" else paste0(found, " data"),
+    if (is.na(found)) "" else sprintf("\n  Name it: unpack(format = \"%s\").", found)
+  ), call. = FALSE)
+}
+
+compression_of <- function(path) {
+  opening <- as.integer(readBin(path, "raw", 6L))
+  matches <- vapply(COMPRESSIONS, function(kind) {
+    any(vapply(kind$magic, function(magic) {
+      identical(utils::head(opening, length(magic)), as.integer(magic))
+    }, logical(1)))
+  }, logical(1))
+  if (any(matches)) names(COMPRESSIONS)[matches][1] else NA_character_
+}
+
+copy_decompressed <- function(input, output, opener) {
   from <- opener(input, "rb")
   on.exit(close(from), add = TRUE)
   to <- file(output, "wb")
@@ -176,7 +220,7 @@ decompress_file <- function(input, output_dir, format) {
     if (!length(chunk)) break
     writeBin(chunk, to)
   }
-  output
+  invisible(output)
 }
 
 decompressed_name <- function(input) {

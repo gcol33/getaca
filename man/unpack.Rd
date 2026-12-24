@@ -33,7 +33,9 @@ instead for an archive whose file name does not carry one.
 
 A compressed single file is written under its own name with the compression
 extension removed, so \verb{backbone-2026-06.csv.gz} unpacks to
-\verb{backbone-2026-06.csv}. Archives keep the layout they were packed with.
+\verb{backbone-2026-06.csv}. Archives keep the layout they were packed with. A
+file whose content is not in the compression its name or \code{format} states is
+an error.
 
 The id encodes the settings, because the id is what the cache slot and the
 registry manifest are keyed on: \code{unpack()} is \code{"unpack"}, \code{unpack("zip")} is

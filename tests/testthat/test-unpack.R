@@ -388,3 +388,48 @@ test_that("a declared archive that cannot be unpacked is never cached as unpacke
                "processor 'unpack' failed")
   expect_null(getaca_info("backbone", registry = reg))
 })
+
+# gzfile() passes a file it does not recognise through unchanged, and bzfile()
+# and xzfile() deliver nothing, so a mislabelled file would be cached as its
+# own unpacked form, or as an empty one.
+test_that("a file that is not in the stated compression is an error", {
+  dir <- withr::local_tempdir()
+  openers <- list(gzip = gzfile, bzip2 = bzfile, xz = xzfile)
+  plain <- compressed_file(dir, "plain.bin", "payload\n", file)
+
+  for (format in names(openers)) {
+    expect_error(run(unpack(format), plain),
+                 sprintf("'plain.bin' is not a %s file", format))
+    for (other in setdiff(names(openers), format)) {
+      input <- compressed_file(dir, paste0(other, ".bin"), "payload\n", openers[[other]])
+      expect_error(run(unpack(format), input),
+                   sprintf("unpack(format = \"%s\")", other), fixed = TRUE)
+    }
+  }
+
+  mislabelled <- compressed_file(dir, "backbone.csv.gz", "id,name\n", file)
+  expect_error(run(unpack(), mislabelled), "is not a gzip file")
+  empty <- file.path(dir, "empty.gz")
+  file.create(empty)
+  expect_error(run(unpack(), empty), "is not a gzip file")
+})
+
+test_that("a compressed file that stops short is an error", {
+  dir <- withr::local_tempdir()
+  text <- paste(vapply(1:5000, function(i) {
+    getaca:::sha256_bytes(charToRaw(as.character(i)))
+  }, character(1)), collapse = "")
+  whole <- compressed_file(dir, "whole.xz", text, xzfile)
+  bytes <- readBin(whole, "raw", file.size(whole))
+  short <- file.path(dir, "short.xz")
+  writeBin(utils::head(bytes, length(bytes) %/% 2L), short)
+
+  expect_error(run(unpack(), short), "decompressing 'short.xz' failed")
+})
+
+test_that("an lzma container is taken for xz", {
+  dir <- withr::local_tempdir()
+  input <- file.path(dir, "backbone.csv.xz")
+  writeBin(as.raw(c(0x5d, 0x00, 0x00, 0x80, 0x00)), input)
+  expect_equal(getaca:::compression_of(input), "xz")
+})
