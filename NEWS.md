@@ -1,3 +1,23 @@
+# getaca (development version)
+
+* A signed remote registry that is the same state the package ships is no
+  longer refused as a rollback. The signature carries the publication time to
+  the second and the registry to a fraction of one, so a state compared with
+  itself read as older than the one installed.
+* `getaca_clean(what = "cached")`, and every other sweep, now removes the whole
+  slot of a resource cached through a `processor()` once nothing names it. The
+  raw view the processor read from stayed behind, and where it was a hard link
+  it kept the bytes on disk after the store had dropped them.
+* `unpack()` raises an error for a zip that cannot be read or written out.
+  `utils::unzip()` reports that as a warning, so an empty directory was cached
+  as the unpacked archive.
+* Asking for a version a registry does not declare says so and lists the
+  versions it has, where it used to report that the name was not declared.
+* A resolution policy that is not one of the four, from the `policy` argument,
+  the `getaca.policy` option or `GETACA_POLICY`, is refused by name.
+* `registry_draft()` treats the location of one file inside a Zenodo record as
+  that file. It was expanded to every file of the record.
+
 # getaca 0.2.0
 
 ## Transfers that take long
