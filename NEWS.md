@@ -13,6 +13,27 @@
   as the unpacked archive.
 * Asking for a version a registry does not declare says so and lists the
   versions it has, where it used to report that the name was not declared.
+* Those two mistakes, a name or a version that is not declared, are raised as
+  `getaca_error_undeclared` with actor `"user"`. The message no longer closes
+  by sending the user to the package maintainer. The class inherits from
+  `getaca_error_invalid_registry`, so existing handlers still match.
+* `getaca_optional()` returns `NULL` with a message for every failure of the
+  retrieval, as documented. A failing `processor()` or combiner and a lock
+  that timed out were raised as errors, since only `getaca_error` was caught.
+* `getaca_info()`, `getaca_available()` and `getaca_skip_if_unavailable()`
+  resolve the way `getaca()` does when nothing can be transferred: through the
+  pin file under `"pinned"`, and under `"current"` through the remote registry
+  where the session has already fetched it. They read the bundled registry
+  only, so a version that `getaca()` had just returned from the cache was
+  reported as not cached. All three take a `policy` argument.
+* `getaca_info()` and `getaca_keep()` find a cached copy of an explicit
+  `version` that the registry in reach does not declare, by looking in the
+  cache itself.
+* A `processor()` that returns anything other than one path is refused with a
+  message saying so. Several paths used to fail later with an unrelated
+  error, after the processed tree had replaced the previous one.
+* `getaca_prefetch(character())` returns an empty character vector, not
+  `NULL`.
 * A resolution policy that is not one of the four, from the `policy` argument,
   the `getaca.policy` option or `GETACA_POLICY`, is refused by name.
 * `registry_draft()` treats the location of one file inside a Zenodo record as
