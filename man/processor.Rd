@@ -11,8 +11,9 @@ processor(id, fn)
 \code{"unzip"} or \code{"unzip-v2"}. Changing the transformation means changing
 the id, which invalidates previously processed copies.}
 
-\item{fn}{A function \verb{(input, output_dir)} returning a path inside
-\code{output_dir}.}
+\item{fn}{A function \verb{(input, output_dir)} returning one path inside
+\code{output_dir}: a file, or a directory where the result is several files.
+\code{output_dir} itself is a valid answer.}
 }
 \value{
 An object of class \code{getaca_processor}. \code{format()} gives its id.

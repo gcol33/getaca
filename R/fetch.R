@@ -256,6 +256,12 @@ apply_processor <- function(id, proc, raw, rename = file.rename) {
     stop(sprintf("getaca: processor '%s' failed for %s:\n  %s",
                  proc$id, format(id), conditionMessage(e)), call. = FALSE)
   })
+  # Held to the contract before anything is promoted, so a result that cannot
+  # be recorded never replaces one that could.
+  final <- tryCatch(reroot(result, staging, out, proc$id, id), error = function(e) {
+    remove_path(staging)
+    stop(e)
+  })
 
   if (file.exists(out) || dir.exists(out)) remove_path(out)
   if (!isTRUE(rename(staging, out))) {
@@ -263,19 +269,29 @@ apply_processor <- function(id, proc, raw, rename = file.rename) {
     stop(sprintf("getaca: could not promote the processed result for %s", format(id)),
          call. = FALSE)
   }
-  reroot(result, staging, out, proc$id, id)
+  final
 }
 
 # A processor works in a staging directory that is renamed once it succeeds, so
 # the paths it returned have to follow. Prefix surgery on the string, not a
 # pattern: a cache path is full of characters a regular expression would read
 # as syntax.
+#
+# One path, because one path is what a cache entry records and what getaca()
+# hands back. A processor producing several files returns the directory that
+# holds them.
 reroot <- function(path, from, to, processor_id, id) {
-  outside <- !startsWith(path, from)
-  if (any(outside)) {
+  if (!is_string(path)) {
+    stop(sprintf(
+      "getaca: processor '%s' must return one path for %s, and returned %s.",
+      processor_id, format(id),
+      if (is.character(path)) sprintf("%d", length(path)) else class(path)[1]
+    ), call. = FALSE)
+  }
+  if (!startsWith(path, from)) {
     stop(sprintf(
       "getaca: processor '%s' returned a path outside its output directory for %s:\n  %s",
-      processor_id, format(id), path[outside][1]
+      processor_id, format(id), path
     ), call. = FALSE)
   }
   paste0(to, substring(path, nchar(from) + 1L))
@@ -547,5 +563,5 @@ getaca_prefetch <- function(names = NULL, package = NULL, registry = NULL,
   # resource that could not is the one reported.
   failed <- Filter(function(x) inherits(x, "condition"), out)
   if (length(failed)) stop(failed[[1]])
-  invisible(stats::setNames(unlist(out), names))
+  invisible(stats::setNames(vapply(out, identity, character(1)), names))
 }

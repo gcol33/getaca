@@ -257,3 +257,71 @@ test_that("prefetch keeps what it could retrieve when one resource cannot be had
   # Nothing is left held once the call has returned.
   expect_length(list.files(file.path(cache, ".locks")), 0L)
 })
+
+test_that("a processor returning several paths is refused, and by name", {
+  local_fetchable()
+  cache <- local_cache()
+  f <- seed_file(withr::local_tempdir(), contents = "payload")
+  testthat::local_mocked_bindings(try_one = serves(f), .package = "getaca")
+  two <- processor("unpack", function(input, output_dir) {
+    out <- file.path(output_dir, c("a.txt", "b.txt"))
+    file.copy(input, out)
+    out
+  })
+
+  expect_error(
+    getaca("res", registry = processed_registry(f$sha256, two), quiet = TRUE),
+    "processor 'unpack' must return one path for demopkg/res@1.0, and returned 2"
+  )
+})
+
+test_that("a processor returning no path is refused the same way", {
+  local_fetchable()
+  cache <- local_cache()
+  f <- seed_file(withr::local_tempdir(), contents = "payload")
+  testthat::local_mocked_bindings(try_one = serves(f), .package = "getaca")
+  none <- processor("unpack", function(input, output_dir) invisible(NULL))
+
+  expect_error(
+    getaca("res", registry = processed_registry(f$sha256, none), quiet = TRUE),
+    "must return one path"
+  )
+})
+
+test_that("a result that breaks the contract leaves the earlier one in place", {
+  local_fetchable()
+  cache <- local_cache()
+  f <- seed_file(withr::local_tempdir(), contents = "payload")
+  testthat::local_mocked_bindings(try_one = serves(f), .package = "getaca")
+  good <- getaca("res", registry = processed_registry(f$sha256), quiet = TRUE)
+
+  id <- resource_id("demopkg", "res", "1.0")
+  two <- processor("unpack", function(input, output_dir) {
+    file.path(output_dir, c("a.txt", "b.txt"))
+  })
+  expect_error(getaca:::apply_processor(id, two, f$path), "must return one path")
+
+  expect_true(file.exists(good))
+  expect_length(list.files(dirname(dirname(good)), pattern = "staging"), 0)
+})
+
+test_that("a prefetch names each path after the resource it belongs to", {
+  local_fetchable()
+  cache <- local_cache()
+  f <- seed_file(withr::local_tempdir(), contents = "payload")
+  testthat::local_mocked_bindings(try_one = serves(f), .package = "getaca")
+  reg <- registry("demopkg", list(
+    resource("first", "1.0", urls = "https://a.invalid/first.csv",
+             sha256 = f$sha256, processor = unpacker()),
+    resource("second", "1.0", urls = "https://a.invalid/second.csv",
+             sha256 = f$sha256)
+  ))
+
+  paths <- getaca_prefetch(registry = reg, quiet = TRUE)
+
+  expect_named(paths, c("first", "second"))
+  expect_match(paths[["first"]], "first/1.0/proc-unpack", fixed = TRUE)
+  expect_match(paths[["second"]], "second/1.0/raw", fixed = TRUE)
+  expect_identical(getaca_prefetch(character(), registry = reg, quiet = TRUE),
+                   stats::setNames(character(), character()))
+})

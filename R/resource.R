@@ -393,8 +393,9 @@ print.getaca_combiner <- function(x, ...) {
 #' @param id Short stable identifier for this transformation, for example
 #'   `"unzip"` or `"unzip-v2"`. Changing the transformation means changing
 #'   the id, which invalidates previously processed copies.
-#' @param fn A function `(input, output_dir)` returning a path inside
-#'   `output_dir`.
+#' @param fn A function `(input, output_dir)` returning one path inside
+#'   `output_dir`: a file, or a directory where the result is several files.
+#'   `output_dir` itself is a valid answer.
 #'
 #' @return An object of class `getaca_processor`. `format()` gives its id.
 #' @export
