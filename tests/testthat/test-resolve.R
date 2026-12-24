@@ -297,3 +297,29 @@ test_that("a policy that is not one is refused by name, wherever it was set", {
   expect_error(resolve_resource("res", registry = reg),
                "unknown resolution policy 'Bundled'")
 })
+
+test_that("asking for what is not declared is the caller's mistake, and says so", {
+  reg <- registry("demopkg", current = c(res = "2.0"), resources = list(
+    resource("res", "1.0", urls = "https://e.invalid/a", sha256 = strrep("a", 64)),
+    resource("res", "2.0", urls = "https://e.invalid/b", sha256 = strrep("b", 64))
+  ))
+  caught <- function(expr) tryCatch(expr, error = function(e) e)
+
+  version <- caught(resolve_resource("res", registry = reg, version = "3.0"))
+  expect_s3_class(version, "getaca_error_undeclared")
+  expect_equal(version$actor, "user")
+  expect_equal(version$has, c("1.0", "2.0"))
+  expect_equal(version$version, "3.0")
+  expect_no_match(conditionMessage(version), "maintainer")
+  expect_no_match(conditionMessage(version), "Invalid getaca registry")
+
+  name <- caught(resolve_resource("other", registry = reg))
+  expect_s3_class(name, "getaca_error_undeclared")
+  expect_equal(name$actor, "user")
+  expect_equal(name$has, "res")
+  expect_no_match(conditionMessage(name), "maintainer")
+
+  # The class these were first raised under still catches both.
+  expect_s3_class(version, "getaca_error_invalid_registry")
+  expect_s3_class(name, "getaca_error_invalid_registry")
+})

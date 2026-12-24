@@ -36,6 +36,17 @@
 #' format(res)
 resolve_resource <- function(name, package = NULL, registry = NULL,
                              policy = NULL, version = NULL) {
+  resolve_record(name, package = package, registry = registry,
+                 policy = policy, version = version)
+}
+
+# Resolution, with the one thing a caller may want to rule out made explicit.
+# With `transfer = FALSE` the channel is whatever this session can read without
+# fetching a registry, which is the question getaca_info() and
+# getaca_available() ask: the answer has to be the record getaca() would reach
+# with the network gone.
+resolve_record <- function(name, package = NULL, registry = NULL,
+                           policy = NULL, version = NULL, transfer = TRUE) {
   reg <- registry %||% registry_for(package)
   if (is.null(reg)) {
     err_invalid_registry(
@@ -55,7 +66,7 @@ resolve_resource <- function(name, package = NULL, registry = NULL,
   channel <- switch(policy,
     bundled = reg,
     offline = reg,
-    current = remote_channel(reg),
+    current = if (transfer) remote_channel(reg) else remote_known(reg),
     pinned  = pinned_channel(reg)
   )
 
@@ -65,15 +76,11 @@ resolve_resource <- function(name, package = NULL, registry = NULL,
     versions <- vapply(channel$resources, function(r) r$version, character(1))
     # A name that is declared was asked for at a version that is not, which is
     # a different mistake from asking for a name nobody declared.
-    problem <- if (name %in% declared) {
-      sprintf("package '%s' declares no version '%s' of '%s' (has: %s)",
-              reg$package, paste(format(version), collapse = ", "), name,
-              paste(versions[declared == name], collapse = ", "))
-    } else {
-      sprintf("package '%s' declares no resource named '%s' (has: %s)",
-              reg$package, name, paste(unique(declared), collapse = ", "))
+    if (name %in% declared) {
+      err_undeclared(reg$package, name, version = version,
+                     has = versions[declared == name])
     }
-    err_invalid_registry(problem, package = reg$package)
+    err_undeclared(reg$package, name, has = unique(declared))
   }
 
   structure(list(
@@ -140,9 +147,19 @@ fetch_registry <- function(url, dest) {
   }, error = function(e) FALSE)
 }
 
+remote_key <- function(reg) paste0(reg$package, "|", reg$remote)
+
+# The remote registry as far as this session already holds it, and the bundled
+# one otherwise. That is also what remote_channel() answers with when the
+# remote cannot be reached, so the two agree wherever there is no network.
+remote_known <- function(reg) {
+  if (is.null(reg$remote)) return(reg)
+  remote_cache[[remote_key(reg)]] %||% reg
+}
+
 remote_channel <- function(reg, fetch = fetch_registry) {
   if (is.null(reg$remote)) return(reg)
-  key <- paste0(reg$package, "|", reg$remote)
+  key <- remote_key(reg)
   if (!is.null(remote_cache[[key]])) return(remote_cache[[key]])
 
   tmp <- tempfile(fileext = ".rds")

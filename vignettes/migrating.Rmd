@@ -275,7 +275,7 @@ The mapping for the rest of the old surface:
 | nothing | `getaca_info()`, `getaca_catalogue()` |
 
 The unknown-name branch goes too. `getaca()` raises
-`getaca_error_invalid_registry` for a name the registry does not declare, and
+`getaca_error_undeclared` for a name the registry does not declare, and
 the message lists what is on offer, which is what the old `stop("Unknown
 dataset: ", name)` was reaching for.
 

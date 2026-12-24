@@ -24,6 +24,10 @@
 #'     actor: author.}
 #'   \item{`getaca_error_invalid_registry`}{Malformed or internally
 #'     inconsistent registry. actor: author.}
+#'   \item{`getaca_error_undeclared`}{A name, or a version of a name, was asked
+#'     for that the registry in force does not declare. The registry is sound
+#'     and the request is not, so the message lists what is declared. Inherits
+#'     from `getaca_error_invalid_registry`. actor: user.}
 #'   \item{`getaca_error_declaration`}{Several independent mirrors agreed with
 #'     each other and disagreed with the declared checksum. actor: author.}
 #'   \item{`getaca_error_composition`}{Every declared part arrived and matched
@@ -228,6 +232,39 @@ err_invalid_registry <- function(problems, package = NULL, call = NULL) {
     ),
     actor = "author",
     data = list(problems = problems, package = package),
+    call = call
+  )
+}
+
+# What was asked for is not among the things declared. The registry is doing
+# its job here, so this is the caller's to correct, and what the caller needs
+# is the list to choose from. The class sits below the registry one because
+# that is the class this situation was first reported under.
+err_undeclared <- function(package, name, version = NULL, has, call = NULL) {
+  has <- unname(has)
+  problem <- if (is.null(version)) {
+    sprintf("Package '%s' declares no resource named '%s' (has: %s).",
+            package, name, paste(has, collapse = ", "))
+  } else {
+    sprintf("Package '%s' declares no version '%s' of '%s' (has: %s).",
+            package, paste(format(version), collapse = ", "), name,
+            paste(has, collapse = ", "))
+  }
+  getaca_abort(
+    c("getaca_error_undeclared", "getaca_error_invalid_registry"),
+    c(
+      problem,
+      "",
+      if (is.null(version)) {
+        "Action: ask for one of the names listed."
+      } else {
+        c("Action: ask for one of the versions listed, or leave `version` unset",
+          "for the one the registry names as current.")
+      }
+    ),
+    actor = "user",
+    data = list(problems = problem, package = package, name = name,
+                version = version, has = has),
     call = call
   )
 }

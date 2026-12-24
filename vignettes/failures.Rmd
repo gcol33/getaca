@@ -23,9 +23,9 @@ reg <- registry("yourpkg", list(
 ))
 ```
 
-A plain downloader reports eleven different situations the same way: something
-went wrong with a URL. `getaca` separates them, because the eleven have three
-different people who can act on them and five different things to do.
+A plain downloader reports twelve different situations the same way: something
+went wrong with a URL. `getaca` separates them, because the twelve have three
+different people who can act on them and six different things to do.
 
 Every failure is a classed condition carrying an `actor` field naming who can
 act. Callers branch on the class rather than on message text.
@@ -40,11 +40,12 @@ act. Callers branch on the class rather than on message text.
 | `getaca_error_cache_corrupt` | local copy drifted from its own record | user | clean and refetch |
 | `getaca_error_redeclared` | the declaration names different bytes for a version already held | author | report to the declaring package |
 | `getaca_error_invalid_registry` | the declaration is wrong | author | report to the declaring package |
+| `getaca_error_undeclared` | the name or version asked for is not declared | user | ask for one the message lists |
 | `getaca_error_declaration` | every mirror agrees, the registry disagrees | author | report to the declaring package |
 | `getaca_error_composition` | the parts arrived intact and compose to something else | author | report to the declaring package |
 | `getaca_error_signature` | a registry that must be signed carried no usable one | author | report to the declaring package |
 
-All eleven inherit from `getaca_error`, which inherits from `error`, so a
+All twelve inherit from `getaca_error`, which inherits from `error`, so a
 handler for `getaca_error` catches everything the package raises and nothing
 else.
 
@@ -427,15 +428,8 @@ resource("backbone", "2026-06",
 ```
 
 The same condition covers the runtime cases: a package that ships no registry,
-a name the registry does not declare, a remote registry declaring a different
-package, and a pin file that redefines a published version.
-
-```{r, error = TRUE}
-resolve_resource("no-such-resource", registry = reg)
-```
-
-The message names what is on offer, which is usually enough to spot a typo
-without opening the registry.
+a remote registry declaring a different package, and a pin file that redefines
+a published version.
 
 ```{r, error = TRUE}
 resolve_resource("backbone", package = "stats")
@@ -443,6 +437,27 @@ resolve_resource("backbone", package = "stats")
 
 That one names the conventional path, so a user who expected a package to
 declare resources can see immediately that it does not.
+
+## `getaca_error_undeclared`
+
+The registry is sound and the request is not: a name it does not declare, or a
+version of a declared name that it does not carry.
+
+```{r, error = TRUE}
+resolve_resource("no-such-resource", registry = reg)
+```
+
+```{r, error = TRUE}
+resolve_resource("backbone", registry = reg, version = "2025-01")
+```
+
+The message names what is on offer, which is usually enough to spot a typo
+without opening the registry. The actor is the user, since nothing in the
+declaring package needs to change.
+
+It inherits from `getaca_error_invalid_registry`, the class these two cases
+were reported under before they had their own, so a handler written for that
+class still catches them.
 
 ## `getaca_error_signature`
 

@@ -29,6 +29,10 @@ for a version already held, so the two cannot both be that version.
 actor: author.}
 \item{\code{getaca_error_invalid_registry}}{Malformed or internally
 inconsistent registry. actor: author.}
+\item{\code{getaca_error_undeclared}}{A name, or a version of a name, was asked
+for that the registry in force does not declare. The registry is sound
+and the request is not, so the message lists what is declared. Inherits
+from \code{getaca_error_invalid_registry}. actor: user.}
 \item{\code{getaca_error_declaration}}{Several independent mirrors agreed with
 each other and disagreed with the declared checksum. actor: author.}
 \item{\code{getaca_error_composition}}{Every declared part arrived and matched
