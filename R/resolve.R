@@ -261,8 +261,7 @@ pinned_channel <- function(reg) {
       package = reg$package
     )
   }
-  pins <- readRDS(path)
-  hit <- pins[[reg$package]]
+  hit <- read_pins(path)[[reg$package]]
   if (is.null(hit)) {
     err_invalid_registry(
       sprintf("the pin file records nothing for package '%s'", reg$package),
@@ -277,6 +276,11 @@ pin_file <- function() {
   getOption("getaca.pin_file", file.path(getwd(), "getaca.pins.rds"))
 }
 
+# The registry states a pin file records, by package. No file records none.
+read_pins <- function(path = pin_file()) {
+  if (file.exists(path)) readRDS(path) else list()
+}
+
 #' Freeze current resolution into a pin file
 #'
 #' Records, for each named package, the registry state currently in effect.
@@ -289,7 +293,7 @@ pin_file <- function() {
 #' @return `path`, invisibly.
 #' @export
 getaca_pin <- function(packages, path = pin_file()) {
-  pins <- if (file.exists(path)) readRDS(path) else list()
+  pins <- read_pins(path)
   for (p in packages) {
     reg <- registry_for(p)
     if (is.null(reg)) {

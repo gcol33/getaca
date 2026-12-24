@@ -11,7 +11,10 @@
 #' \enumerate{
 #'   \item broken and incomplete material
 #'   \item abandoned temporary transfers
-#'   \item superseded unpinned versions, once past the retention period
+#'   \item superseded unpinned versions, once past the retention period. A
+#'     version is superseded when neither the bundled registry, the remote
+#'     registry this session has read nor the pin file names it, and one of
+#'     them is at least as recent as the registry state it was resolved from
 #'   \item least recently used unpinned resources, only when over the size
 #'     ceiling
 #'   \item bytes in the store that no declaration references any more
@@ -25,8 +28,9 @@
 #' remove names. Bytes go once the last name for them does, which is why the
 #' store sweep runs last.
 #'
-#' Never removed by those: pinned entries, the version the bundled registry
-#' currently names, and anything under an active lock.
+#' Never removed by those: pinned entries and anything under an active lock. A
+#' version one of those registries still names is not superseded, and goes only
+#' when the cache is over its ceiling.
 #'
 #' One further sweep is never run unless asked for. `"cached"` removes every
 #' cached copy the `name`, `package` and `version` arguments select, whatever
@@ -188,15 +192,11 @@ sweep_broken <- function(index, dry_run) {
 }
 
 sweep_superseded <- function(package, index, dry_run) {
-  reg <- tryCatch(registry_for(package), error = function(e) NULL)
-  keep <- if (is.null(reg)) character() else {
-    vapply(reg$resources, version_key, character(1))
-  }
+  superseded <- superseded_test(package)
   cutoff <- Sys.time() - setting_supersede_days() * 86400
 
   candidates <- Filter(function(e) {
-    key <- version_key(e$id)
-    !isTRUE(e$pinned) && !(key %in% keep) && e$accessed_at < cutoff && !locked(e)
+    !isTRUE(e$pinned) && e$accessed_at < cutoff && superseded(e) && !locked(e)
   }, index)
   if (!length(candidates)) return(NULL)
 
@@ -205,6 +205,32 @@ sweep_superseded <- function(package, index, dry_run) {
   }))
   if (!dry_run) for (e in candidates) drop_cached(e)
   out
+}
+
+# Whether an entry's version has been left behind, judged against every
+# declaration state this machine can read without a transfer: the bundled
+# registry, the remote one where the session holds it, and the pin file.
+#
+# A version none of them names was superseded only if one of them is at least as
+# recent as the state that resolved it. Under the "current" policy the remote
+# registry runs ahead of the installed one, and an older state not naming a
+# newer version says nothing about it. An entry or a state carrying no date
+# leaves nothing to order, and then being unnamed decides. So it does for a
+# package that is no longer installed, since nothing will ask for its versions.
+superseded_test <- function(package) {
+  reg <- tryCatch(registry_for(package), error = function(e) NULL)
+  pinned <- tryCatch(read_pins()[[package]], error = function(e) NULL)
+  states <- Filter(Negate(is.null), list(reg, if (!is.null(reg)) remote_known(reg), pinned))
+  named <- unlist(lapply(states, function(s) {
+    vapply(s$resources, version_key, character(1))
+  }), use.names = FALSE)
+  dates <- unlist(lapply(states, function(s) as.numeric(s$created %||% NA)))
+  newest <- if (is.null(reg) || !any(!is.na(dates))) NA else max(dates, na.rm = TRUE)
+
+  function(entry) {
+    if (version_key(entry$id) %in% named) return(FALSE)
+    !isTRUE(as.numeric(entry$registry_created %||% NA) > newest)
+  }
 }
 
 sweep_lru <- function(candidates, dry_run) {

@@ -38,6 +38,11 @@
   the `getaca.policy` option or `GETACA_POLICY`, is refused by name.
 * `registry_draft()` treats the location of one file inside a Zenodo record as
   that file. It was expanded to every file of the record.
+* The `"superseded"` sweep of `getaca_clean()` also consults the pin file and
+  the remote registry this session has read, and no longer lets an installed
+  registry judge a version that was published after it. A version resolved
+  under `"current"` was collected after the retention period although it was
+  the newest one, because the bundled registry did not name it.
 
 # getaca 0.2.0
 

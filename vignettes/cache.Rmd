@@ -424,7 +424,7 @@ Five sweeps, cheapest and safest first:
 |---|---|---|
 | `broken` | entries whose path is missing or fails the cheap check | none |
 | `temp` | abandoned transfers in `.tmp/` | `getaca.temp_days` by mtime, default 7 |
-| `superseded` | unpinned versions the registry no longer names | `getaca.supersede_days`, default 30 |
+| `superseded` | unpinned versions no registry in reach names any more | `getaca.supersede_days`, default 30 |
 | `lru` | least recently used unpinned entries | only above `getaca.max_bytes`, default 20 GB |
 | `unreferenced` | bytes in the store that no entry names any more | none |
 
@@ -456,8 +456,16 @@ expensive resource that is still the current version is never dropped merely
 for being old; it is dropped only when the cache is over its ceiling, and then
 only after everything already useless has gone.
 
-Three things are never removed by those five: pinned entries, the version the
-registry currently names, and anything under an active lock.
+The registries in reach are the one the package ships, the remote one where the
+session has already read it, and the pin file. Under the `"current"` policy the
+remote registry can be ahead of the installed one, so a version it published
+later than the installed registry was written is not superseded by that registry
+failing to name it. It becomes collectable once a registry at least as recent
+as the one it was resolved from leaves it out.
+
+Two things are never removed by those five: pinned entries and anything under
+an active lock. A version a registry in reach still names is never superseded,
+and leaves only through the size ceiling.
 
 The automatic pass after a retrieval runs only `broken`, `temp` and
 `unreferenced`, the sweeps that can only ever remove material which is

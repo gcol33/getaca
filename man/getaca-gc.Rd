@@ -42,7 +42,10 @@ Removal order, cheapest and safest first:
 \enumerate{
 \item broken and incomplete material
 \item abandoned temporary transfers
-\item superseded unpinned versions, once past the retention period
+\item superseded unpinned versions, once past the retention period. A
+version is superseded when neither the bundled registry, the remote
+registry this session has read nor the pin file names it, and one of
+them is at least as recent as the registry state it was resolved from
 \item least recently used unpinned resources, only when over the size
 ceiling
 \item bytes in the store that no declaration references any more
@@ -56,8 +59,9 @@ A version slot holds a name for bytes the store owns, so the sweeps above
 remove names. Bytes go once the last name for them does, which is why the
 store sweep runs last.
 
-Never removed by those: pinned entries, the version the bundled registry
-currently names, and anything under an active lock.
+Never removed by those: pinned entries and anything under an active lock. A
+version one of those registries still names is not superseded, and goes only
+when the cache is over its ceiling.
 
 One further sweep is never run unless asked for. \code{"cached"} removes every
 cached copy the \code{name}, \code{package} and \code{version} arguments select, whatever

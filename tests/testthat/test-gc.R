@@ -333,3 +333,61 @@ test_that("removing a processed copy keeps the raw one that is still named", {
   expect_equal(getaca:::sha256_file(raw), f$sha256)
   expect_true(getaca_available("res", registry = reg, processed = FALSE))
 })
+
+# Under "current" the remote registry runs ahead of the installed one. Here the
+# installed registry names 1.0 and the remote, published a day later, 2.0.
+local_remote_version <- function(installed_at = Sys.time() - 2 * 86400,
+                                 env = parent.frame()) {
+  local_cache(env)
+  local_registries(env)
+  src <- withr::local_tempdir(.local_envir = env)
+  f <- seed_file(src, contents = "published remotely")
+  remote <- demo_registry(f$sha256, package = "declaringpkg", version = "2.0")
+  remote$created <- Sys.time() - 86400
+  seeded <- seed_cache(remote, f)
+  entry <- seeded$entry
+  entry$source <- "current"
+  entry$registry_created <- remote$created
+  getaca:::put_entry(entry)
+
+  bundled <- registry("declaringpkg", list(
+    resource("res", "1.0", urls = "https://example.invalid/res-1.0.csv",
+             sha256 = strrep("b", 64))
+  ), remote = "https://registry.invalid/declaringpkg.rds")
+  lib <- install_declaring_package("declaringpkg", bundled, env = env)
+  registry_write(bundled, file.path(lib, "declaringpkg", "getaca", "registry.rds"),
+                 created = installed_at)
+  withr::local_options(list(getaca.supersede_days = -1), .local_envir = env)
+  list(remote = remote, entry = entry)
+}
+
+test_that("a remotely published version is not superseded by an older bundled registry", {
+  local_remote_version()
+
+  expect_equal(nrow(getaca_clean(package = "declaringpkg", what = "superseded")), 0L)
+  expect_equal(length(getaca:::read_index("declaringpkg")), 1L)
+})
+
+test_that("an installed registry written later does supersede it", {
+  local_remote_version(installed_at = Sys.time())
+
+  out <- getaca_clean(package = "declaringpkg", what = "superseded")
+  expect_equal(out$resource, "declaringpkg/res@2.0")
+})
+
+test_that("a version the remote registry of this session names is kept", {
+  made <- local_remote_version(installed_at = Sys.time())
+  key <- getaca:::remote_key(registry_for("declaringpkg"))
+  assign(key, made$remote, envir = getaca:::remote_cache)
+
+  expect_equal(nrow(getaca_clean(package = "declaringpkg", what = "superseded")), 0L)
+})
+
+test_that("a version the pin file names is kept", {
+  made <- local_remote_version(installed_at = Sys.time())
+  pins <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(list(declaringpkg = made$remote), pins)
+  withr::local_options(list(getaca.pin_file = pins))
+
+  expect_equal(nrow(getaca_clean(package = "declaringpkg", what = "superseded")), 0L)
+})
