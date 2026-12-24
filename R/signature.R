@@ -349,8 +349,11 @@ signature_problem <- function(sig, registry, keys, now = Sys.time(),
 
   # A signature an attacker cannot forge can still be replayed, so a
   # declaration older than one this machine already holds is refused even
-  # though it is authentic.
-  if (!is.null(floor) && created < floor) {
+  # though it is authentic. The signature carries its publication time to the
+  # second, so the installed one is read to the second as well: the state a
+  # package ships is the first one its remote serves, and is not older than
+  # itself by the fraction of a second the file dropped.
+  if (!is.null(floor) && created < parse_utc(format_utc(floor))) {
     return(sprintf(
       "published %s, which is older than the declaration already installed (%s)",
       sig$created, format_utc(floor)

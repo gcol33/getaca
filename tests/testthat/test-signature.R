@@ -317,3 +317,16 @@ test_that("the key set is sorted, so declaration order is not identity", {
     registry_digest(registry("demopkg", resources = resources, keys = c(b, a)))
   )
 })
+
+# The state a package ships is the first one its remote serves. The signature
+# carries the publication time to the second and the registry to the fraction
+# of one, so the same state must not read as older than itself.
+test_that("the installed state, served again, is not a rollback of itself", {
+  key <- signing_key()
+  stamp <- as.POSIXct("2026-01-01 10:00:00.6", tz = "UTC")
+
+  expect_null(problem_for(key, created = stamp, floor = stamp))
+  # A state from an earlier second is still one.
+  expect_match(problem_for(key, created = stamp - 1, floor = stamp),
+               "older than the declaration already installed")
+})
