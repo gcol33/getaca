@@ -29,7 +29,8 @@
   pin file under `"pinned"`, and under `"current"` through the remote registry
   where the session has already fetched it. They read the bundled registry
   only, so a version that `getaca()` had just returned from the cache was
-  reported as not cached. All three take a `policy` argument.
+  reported as not cached. All three take a `policy` argument, and so does
+  `getaca_keep()`.
 * `getaca_info()` and `getaca_keep()` find a cached copy of an explicit
   `version` that the registry in reach does not declare, by looking in the
   cache itself.

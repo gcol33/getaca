@@ -10,7 +10,8 @@ getaca_keep(
   registry = NULL,
   version = NULL,
   processed = TRUE,
-  pinned = TRUE
+  pinned = TRUE,
+  policy = NULL
 )
 }
 \arguments{
@@ -30,10 +31,15 @@ hold an analysis to one release.}
 return the processed path. \code{FALSE} returns the raw artefact.}
 
 \item{pinned}{Set \code{FALSE} to release the pin.}
+
+\item{policy}{Resolution policy for this call. Defaults to
+\code{\link[=getaca_policy]{getaca_policy()}}. No policy makes this function reach the network.}
 }
 \value{
 The updated entry, invisibly.
 }
 \description{
-Keep a resource from being collected
+The entry is found the way \code{\link[=getaca_info]{getaca_info()}} finds it, so a copy resolved
+through a remote registry or a pin file can be kept without a network, and
+an explicit \code{version} after the declaration that named it is out of reach.
 }

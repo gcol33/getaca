@@ -201,6 +201,10 @@ test_that("what a pin file resolves is available, by setting or by argument", {
   expect_null(getaca_skip_if_unavailable("res", registry = installed,
                                          policy = "pinned"))
 
+  expect_error(getaca_keep("res", registry = installed), "not cached")
+  expect_true(getaca_keep("res", registry = installed, policy = "pinned")$pinned)
+  expect_true(getaca_info("res", registry = installed, policy = "pinned")$pinned)
+
   withr::local_options(list(getaca.policy = "pinned"))
   expect_true(getaca_available("res", registry = installed))
   expect_equal(getaca_info("res", registry = installed)$id$version, "0.9")

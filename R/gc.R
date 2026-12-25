@@ -403,14 +403,19 @@ gc_opportunistic <- function(package) {
 
 #' Keep a resource from being collected
 #'
-#' @inheritParams getaca
+#' The entry is found the way [getaca_info()] finds it, so a copy resolved
+#' through a remote registry or a pin file can be kept without a network, and
+#' an explicit `version` after the declaration that named it is out of reach.
+#'
+#' @inheritParams getaca_info
 #' @param pinned Set `FALSE` to release the pin.
 #' @return The updated entry, invisibly.
 #' @export
 getaca_keep <- function(name, package = NULL, registry = NULL, version = NULL,
-                        processed = TRUE, pinned = TRUE) {
+                        processed = TRUE, pinned = TRUE, policy = NULL) {
   entry <- getaca_info(name, package = package, registry = registry,
-                       version = version, processed = processed)
+                       version = version, processed = processed,
+                       policy = policy)
   if (is.null(entry)) {
     stop(sprintf("getaca: '%s' is not cached, so there is nothing to keep.", name),
          call. = FALSE)
