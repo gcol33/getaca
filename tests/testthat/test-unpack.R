@@ -433,3 +433,57 @@ test_that("an lzma container is taken for xz", {
   writeBin(as.raw(c(0x5d, 0x00, 0x00, 0x80, 0x00)), input)
   expect_equal(getaca:::compression_of(input), "xz")
 })
+
+# The sample archive under another member name of the same length, which the
+# local header and the central directory both carry.
+renamed_zip <- function(dir, from, to) {
+  stopifnot(nchar(from) == nchar(to))
+  bytes <- readBin(sample_zip(), "raw", file.size(sample_zip()))
+  for (at in grepRaw(from, bytes, fixed = TRUE, all = TRUE)) {
+    bytes[at + seq_len(nchar(from)) - 1L] <- charToRaw(to)
+  }
+  out <- file.path(dir, "renamed.zip")
+  writeBin(bytes, out)
+  out
+}
+
+test_that("a member climbing out of the output directory is refused by name", {
+  dir <- withr::local_tempdir()
+  zip <- renamed_zip(dir, "names.csv", "../am.csv")
+  out <- file.path(dir, "out")
+  dir.create(out)
+
+  expect_error(getaca:::unpack_run(zip, out, "zip", NULL),
+               "'../am.csv' in 'renamed.zip' points outside", fixed = TRUE)
+  expect_length(list.files(out), 0L)
+  expect_false(file.exists(file.path(dir, "am.csv")))
+  expect_error(getaca:::unpack_run(zip, out, "zip", "../am.csv"), "points outside")
+
+  # The rest of such an archive is still there to be asked for.
+  expect_setequal(list.files(run(unpack("zip", members = "tables"), zip),
+                             recursive = TRUE),
+                  c("tables/ranks.csv", "tables/synonyms.csv"))
+})
+
+test_that("the refusal holds for either separator and spares dots in a name", {
+  refuse <- function(x) getaca:::refuse_climbing(x, "a.tar")
+  for (name in c("../a", "a/../b", "..\\a", "a/..")) {
+    expect_error(refuse(name), "points outside")
+  }
+  expect_null(refuse(c("./a", "a..b/c", "..a", "a/...", "b..")))
+})
+
+test_that("a zip whose contents are damaged is an error", {
+  dir <- withr::local_tempdir()
+  bytes <- readBin(sample_zip(), "raw", file.size(sample_zip()))
+  # The compression method of every member, in its local header and in the
+  # central directory, set to one that does not exist.
+  for (sig in list(c(0x50, 0x4b, 0x03, 0x04), c(0x50, 0x4b, 0x01, 0x02))) {
+    at <- grepRaw(as.raw(sig), bytes, fixed = TRUE, all = TRUE)
+    bytes[at + if (sig[3] == 0x03) 8L else 10L] <- as.raw(0x63)
+  }
+  input <- file.path(dir, "damaged.zip")
+  writeBin(bytes, input)
+
+  expect_error(run(unpack(), input), "extracting 'damaged.zip' failed")
+})

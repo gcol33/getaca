@@ -11,6 +11,10 @@
 * `unpack()` raises an error for a zip that cannot be read or written out.
   `utils::unzip()` reports that as a warning, so an empty directory was cached
   as the unpacked archive.
+* `unpack()` refuses an archive member whose path climbs out of the directory
+  through `..`, naming it. `utils::unzip()` drops the `..` in recent versions
+  of R, so what one archive unpacked to depended on the R version. The other
+  members can still be extracted with `members =`.
 * Asking for a version a registry does not declare says so and lists the
   versions it has, where it used to report that the name was not declared.
 * Those two mistakes, a name or a version that is not declared, are raised as

@@ -14,7 +14,8 @@
 #' extension removed, so `backbone-2026-06.csv.gz` unpacks to
 #' `backbone-2026-06.csv`. Archives keep the layout they were packed with. A
 #' file whose content is not in the compression its name or `format` states is
-#' an error.
+#' an error, and so is extracting a member whose path climbs out of the
+#' directory through `..`.
 #'
 #' The id encodes the settings, because the id is what the cache slot and the
 #' registry manifest are keyed on: `unpack()` is `"unpack"`, `unpack("zip")` is
@@ -121,18 +122,23 @@ detect_format <- function(path) {
 }
 
 unpack_zip <- function(input, output_dir, members) {
-  wanted <- expand_members(utils::unzip(input, list = TRUE)$Name, members, input)
-  # unzip() reports an archive it could not read, or a member it could not
-  # write, as a warning and returns. Left as one, the processed slot would be
-  # recorded as complete while holding nothing, or part of what was asked for.
-  withCallingHandlers(
-    utils::unzip(input, files = wanted, exdir = output_dir),
-    warning = function(w) {
-      stop(sprintf("getaca: extracting '%s' failed: %s.",
-                   basename(input), conditionMessage(w)), call. = FALSE)
-    }
-  )
+  listed <- run_unzip(input, list = TRUE)$Name
+  wanted <- expand_members(listed, members, input)
+  run_unzip(input, files = wanted, exdir = output_dir)
   output_dir
+}
+
+# unzip() reports an archive it could not read, or a member it could not
+# write, as a warning and returns. Left as one, the processed slot would be
+# recorded as complete while holding nothing, or part of what was asked for.
+# Its one warning about an extraction that did complete concerns a "../"
+# member, which expand_members() has refused by then.
+run_unzip <- function(input, ...) {
+  failed <- function(cond) {
+    stop(sprintf("getaca: extracting '%s' failed: %s.",
+                 basename(input), conditionMessage(cond)), call. = FALSE)
+  }
+  tryCatch(utils::unzip(input, ...), warning = failed, error = failed)
 }
 
 # R's own tar reader decompresses gzip, bzip2 and xz through its connections, so
@@ -155,7 +161,10 @@ unpack_tar <- function(input, output_dir, members) {
 # looks complete and holds nothing, which no later verification would catch,
 # since getaca hashes the archive and never reads what came out of it.
 expand_members <- function(available, members, input) {
-  if (is.null(members)) return(NULL)
+  if (is.null(members)) {
+    refuse_climbing(available, input)
+    return(NULL)
+  }
   hits <- lapply(members, function(member) {
     prefix <- sub("/+$", "", member)
     available[available == member |
@@ -166,7 +175,21 @@ expand_members <- function(available, members, input) {
     stop(sprintf("getaca: '%s' names nothing in '%s'.",
                  empty[1], basename(input)), call. = FALSE)
   }
-  unique(unlist(hits, use.names = FALSE))
+  wanted <- unique(unlist(hits, use.names = FALSE))
+  refuse_climbing(wanted, input)
+  wanted
+}
+
+# A member whose path climbs out of the output directory. untar() refuses one,
+# and what unzip() does with it depends on the R version, so extracting it
+# would let one processor id stand for different trees.
+refuse_climbing <- function(wanted, input) {
+  climbing <- wanted[grepl("(^|[/\\\\])\\.\\.([/\\\\]|$)", wanted)]
+  if (!length(climbing)) return(invisible(NULL))
+  stop(sprintf(paste0(
+    "getaca: '%s' in '%s' points outside the directory it is unpacked into.\n",
+    "  Name the members to extract instead: unpack(members = ...)."),
+    climbing[1], basename(input)), call. = FALSE)
 }
 
 # Streamed rather than read whole: these are the files that are too big to ship
