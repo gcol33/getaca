@@ -37,7 +37,9 @@
 * A resolution policy that is not one of the four, from the `policy` argument,
   the `getaca.policy` option or `GETACA_POLICY`, is refused by name.
 * `registry_draft()` treats the location of one file inside a Zenodo record as
-  that file. It was expanded to every file of the record.
+  that file. It was expanded to every file of the record. The `/latest` page
+  of a record drafts the version it forwards to, and the `/preview/` page of a
+  file drafts that file.
 * The `"superseded"` sweep of `getaca_clean()` also consults the pin file and
   the remote registry this session has read, and no longer lets an installed
   registry judge a version that was published after it. A version resolved

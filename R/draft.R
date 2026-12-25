@@ -48,7 +48,9 @@
 #' \describe{
 #'   \item{Zenodo}{`"10.5281/zenodo.17844561"` or a
 #'     `https://zenodo.org/records/...` URL. Version defaults to the record id,
-#'     which Zenodo mints afresh for each version.}
+#'     which Zenodo mints afresh for each version. The `/latest` page of a
+#'     record drafts the version it forwards to, and the `/preview/` page of a
+#'     file drafts that file. A `/files/` location is an ordinary URL.}
 #'   \item{figshare}{`"10.6084/m9.figshare.14763051.v1"` or a
 #'     `https://figshare.com/articles/...` URL. A DOI without a `.vN` suffix
 #'     resolves to whatever figshare currently calls latest, and the version it
@@ -403,11 +405,10 @@ source_handlers <- function() {
     zenodo = list(
       host = "zenodo.org",
       match = function(x) {
-        grepl("^10\\.5281/zenodo\\.[0-9]+$", x) ||
-          # The record page and nothing below it. A file inside a record is a
-          # plain location for that one file, which is also the form a
-          # drafted record names.
-          grepl("^https://zenodo\\.org/records?/[0-9]+/?([?#].*)?$", x)
+        # A location below the record that serves bytes, a file or an export,
+        # is a plain one, which is also the form a drafted record names.
+        page <- zenodo_location(x)$page
+        !is.null(page) && !identical(page, "other")
       },
       expand = function(loc, target, api) zenodo_files(loc, api)
     ),
@@ -446,13 +447,18 @@ url_files <- function(loc) {
 # response, since the links the API reports have not been stable across its own
 # migrations while this form has.
 zenodo_files <- function(loc, api) {
-  id <- sub("^10\\.5281/zenodo\\.", "", loc[1])
-  id <- sub("^https://zenodo\\.org/records?/([0-9]+).*$", "\\1", id)
-  if (!grepl("^[0-9]+$", id)) return(NULL)
+  at <- zenodo_location(loc[1])
+  if (is.null(at)) return(NULL)
 
-  rec <- api(sprintf("https://zenodo.org/api/records/%s", id))
+  latest <- identical(at$page, "latest")
+  rec <- api(sprintf("https://zenodo.org/api/records/%s%s", at$id,
+                     if (latest) "/versions/latest" else ""))
   if (is.null(rec) || !length(rec$files)) return(NULL)
-  rid <- as.character(rec$id %||% id)
+  # The id asked with belongs to an earlier version when the latest one was
+  # asked for, so only the response can say which record this is.
+  rid <- rec$id %||% if (!latest) at$id
+  if (is.null(rid)) return(NULL)
+  rid <- as.character(rid)
 
   list(
     version = rid,
@@ -460,6 +466,7 @@ zenodo_files <- function(loc, api) {
     files = lapply(rec$files, function(f) {
       key <- f$key %||% f$filename
       if (is.null(key)) return(NULL)
+      if (!is.null(at$file) && !identical(key, at$file)) return(NULL)
       list(
         file = key,
         urls = sprintf("https://zenodo.org/records/%s/files/%s", rid,
@@ -469,6 +476,26 @@ zenodo_files <- function(loc, api) {
       )
     })
   )
+}
+
+# What a Zenodo location points at: the record itself, the page that forwards to
+# its latest version, the page previewing one of its files, or something else
+# below the record. NULL for a string that names no Zenodo record.
+zenodo_location <- function(x) {
+  doi <- "^10\\.5281/zenodo\\.([0-9]+)$"
+  if (grepl(doi, x)) return(list(id = sub(doi, "\\1", x), page = "record"))
+
+  url <- "^https://zenodo\\.org/records?/([0-9]+)(/[^?#]*)?([?#].*)?$"
+  if (!grepl(url, x)) return(NULL)
+  id <- sub(url, "\\1", x)
+  below <- gsub("^/+|/+$", "", sub(url, "\\2", x))
+  if (!nzchar(below)) return(list(id = id, page = "record"))
+  if (identical(below, "latest")) return(list(id = id, page = "latest"))
+  if (startsWith(below, "preview/")) {
+    file <- enc2utf8(utils::URLdecode(sub("^preview/", "", below)))
+    return(list(id = id, page = "preview", file = file))
+  }
+  list(id = id, page = "other")
 }
 
 # figshare numbers a file per version of an article, and the download location

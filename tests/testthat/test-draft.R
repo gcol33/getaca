@@ -81,6 +81,13 @@ test_that("a location is dispatched on the string alone wherever it can be", {
     pick("https://zenodo.org/records/17844561/files/alpha.csv"), "url")
   expect_identical(
     pick("https://zenodo.org/records/17844561/files/alpha.csv?download=1"), "url")
+  expect_identical(
+    pick("https://zenodo.org/records/17844561/export/json"), "url")
+  # Pages about the record serve HTML, which is never the data.
+  expect_identical(pick("https://zenodo.org/records/17844561/latest"), "zenodo")
+  expect_identical(
+    pick("https://zenodo.org/records/17844561/preview/alpha.csv?include_deleted=0"),
+    "zenodo")
   expect_identical(pick("10.6084/m9.figshare.14763051.v1"), "figshare")
   expect_identical(
     pick("https://figshare.com/articles/dataset/Test_data/14763051"), "figshare")
@@ -147,6 +154,45 @@ test_that("a Zenodo file name that is not URL-safe is encoded in the location", 
   expect_identical(spec$files[[1]]$urls,
                    "https://zenodo.org/records/5/files/two%20words.csv")
   expect_identical(spec$files[[1]]$file, "two words.csv")
+})
+
+test_that("the latest page of a Zenodo record drafts the version it forwards to", {
+  api <- serves_api(list(
+    "https://zenodo.org/api/records/5/versions/latest" = zenodo_body("9", keys = "only.csv")
+  ))
+  spec <- getaca:::zenodo_files("https://zenodo.org/records/5/latest", api)
+  expect_identical(spec$version, "9")
+  expect_identical(spec$files[[1]]$urls,
+                   "https://zenodo.org/records/9/files/only.csv")
+})
+
+test_that("a Zenodo preview page drafts the file it shows", {
+  local_cache()
+  api <- serves_api(list(
+    "https://zenodo.org/api/records/5" =
+      zenodo_body("5", keys = c("one.csv", "sub/two words.csv"))
+  ))
+  page <- "https://zenodo.org/records/5/preview/sub/two%20words.csv?include_deleted=0"
+  bytes <- list("two")
+  names(bytes) <- "https://zenodo.org/records/5/files/sub%2Ftwo%20words.csv"
+  draft <- function(loc) getaca:::draft_resources(
+    loc, package = "demopkg", quiet = TRUE, api = api,
+    resolve = refuses_resolution, transport = serves_bytes(bytes)
+  )
+
+  records <- draft(c(two = page))
+  expect_length(records, 1L)
+  expect_identical(records[[1]]$name, "two")
+  expect_identical(records[[1]]$sha256, getaca:::sha256_bytes(charToRaw("two")))
+  expect_error(draft("https://zenodo.org/records/5/preview/absent.csv"),
+               "nothing could be read")
+})
+
+test_that("source = \"zenodo\" takes any location below a record as the record", {
+  api <- serves_api(list("https://zenodo.org/api/records/17844561" = zenodo_body()))
+  spec <- getaca:::zenodo_files(
+    "https://zenodo.org/records/17844561/files/alpha.csv", api)
+  expect_length(spec$files, 2L)
 })
 
 test_that("a Zenodo response naming files the other way is still read", {

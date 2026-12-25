@@ -103,7 +103,9 @@ be the one that was uploaded.
 \describe{
 \item{Zenodo}{\code{"10.5281/zenodo.17844561"} or a
 \verb{https://zenodo.org/records/...} URL. Version defaults to the record id,
-which Zenodo mints afresh for each version.}
+which Zenodo mints afresh for each version. The \verb{/latest} page of a
+record drafts the version it forwards to, and the \verb{/preview/} page of a
+file drafts that file. A \verb{/files/} location is an ordinary URL.}
 \item{figshare}{\code{"10.6084/m9.figshare.14763051.v1"} or a
 \verb{https://figshare.com/articles/...} URL. A DOI without a \code{.vN} suffix
 resolves to whatever figshare currently calls latest, and the version it
