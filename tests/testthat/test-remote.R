@@ -346,3 +346,17 @@ test_that("pinning under the current policy freezes the remote state", {
   expect_equal(registry_digest(frozen$demopkg), registry_digest(ahead))
   expect_length(frozen$demopkg$resources, 2L)
 })
+
+test_that("pinning under a policy that does not exist writes no pin file", {
+  withr::local_envvar(list(NOT_CRAN = "true", GETACA_OFFLINE = "",
+                           GETACA_POLICY = "curent"))
+  withr::local_options(list(getaca.policy = NULL))
+  pins <- file.path(withr::local_tempdir(), "getaca.pins.rds")
+  testthat::local_mocked_bindings(
+    registry_for = function(package) demo_registry(strrep("a", 64)),
+    .package = "getaca"
+  )
+
+  expect_error(getaca_pin("demopkg", path = pins), class = "getaca_error_policy")
+  expect_false(file.exists(pins))
+})

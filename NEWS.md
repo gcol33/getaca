@@ -35,7 +35,10 @@
 * `getaca_prefetch(character())` returns an empty character vector, not
   `NULL`.
 * A resolution policy that is not one of the four, from the `policy` argument,
-  the `getaca.policy` option or `GETACA_POLICY`, is refused by name.
+  the `getaca.policy` option or `GETACA_POLICY`, is refused by name, as
+  `getaca_error_policy` with actor `"user"`. The class inherits from
+  `getaca_error_invalid_registry`, so existing handlers still match.
+  `getaca_pin()` refuses one too, where it used to freeze the bundled registry.
 * `registry_draft()` treats the location of one file inside a Zenodo record as
   that file. It was expanded to every file of the record. The `/latest` page
   of a record drafts the version it forwards to, and the `/preview/` page of a

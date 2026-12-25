@@ -23,8 +23,8 @@ reg <- registry("yourpkg", list(
 ))
 ```
 
-A plain downloader reports twelve different situations the same way: something
-went wrong with a URL. `getaca` separates them, because the twelve have three
+A plain downloader reports thirteen different situations the same way: something
+went wrong with a URL. `getaca` separates them, because the thirteen have three
 different people who can act on them and six different things to do.
 
 Every failure is a classed condition carrying an `actor` field naming who can
@@ -41,11 +41,12 @@ act. Callers branch on the class rather than on message text.
 | `getaca_error_redeclared` | the declaration names different bytes for a version already held | author | report to the declaring package |
 | `getaca_error_invalid_registry` | the declaration is wrong | author | report to the declaring package |
 | `getaca_error_undeclared` | the name or version asked for is not declared | user | ask for one the message lists |
+| `getaca_error_policy` | the resolution policy set is not one of the four | user | correct the argument, option or variable that set it |
 | `getaca_error_declaration` | every mirror agrees, the registry disagrees | author | report to the declaring package |
 | `getaca_error_composition` | the parts arrived intact and compose to something else | author | report to the declaring package |
 | `getaca_error_signature` | a registry that must be signed carried no usable one | author | report to the declaring package |
 
-All twelve inherit from `getaca_error`, which inherits from `error`, so a
+All thirteen inherit from `getaca_error`, which inherits from `error`, so a
 handler for `getaca_error` catches everything the package raises and nothing
 else.
 
@@ -458,6 +459,18 @@ declaring package needs to change.
 It inherits from `getaca_error_invalid_registry`, the class these two cases
 were reported under before they had their own, so a handler written for that
 class still catches them.
+
+## `getaca_error_policy`
+
+The policy in force is not one `getaca` has. The option and the environment
+variable accept any string, so a typo in either surfaces at the first
+resolution:
+
+```{r, error = TRUE}
+resolve_resource("backbone", registry = reg, policy = "curent")
+```
+
+It inherits from `getaca_error_invalid_registry` as well.
 
 ## `getaca_error_signature`
 

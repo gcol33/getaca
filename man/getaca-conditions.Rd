@@ -33,6 +33,9 @@ inconsistent registry. actor: author.}
 for that the registry in force does not declare. The registry is sound
 and the request is not, so the message lists what is declared. Inherits
 from \code{getaca_error_invalid_registry}. actor: user.}
+\item{\code{getaca_error_policy}}{The policy in force, from the \code{policy}
+argument, the \code{getaca.policy} option or \code{GETACA_POLICY}, is not one of
+the four. Inherits from \code{getaca_error_invalid_registry}. actor: user.}
 \item{\code{getaca_error_declaration}}{Several independent mirrors agreed with
 each other and disagreed with the declared checksum. actor: author.}
 \item{\code{getaca_error_composition}}{Every declared part arrived and matched

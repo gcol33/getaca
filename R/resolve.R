@@ -54,14 +54,7 @@ resolve_record <- function(name, package = NULL, registry = NULL,
       package = package
     )
   }
-  policy <- policy %||% effective_policy(reg$policy)
-  if (!is_string(policy) || !policy %in% POLICIES) {
-    stop(sprintf(
-      "getaca: unknown resolution policy '%s'; one of %s.",
-      paste(format(policy), collapse = ", "),
-      paste(sprintf("\"%s\"", POLICIES), collapse = ", ")
-    ), call. = FALSE)
-  }
+  policy <- policy_for(reg, policy)
 
   channel <- switch(policy,
     bundled = reg,
@@ -99,6 +92,14 @@ resolve_record <- function(name, package = NULL, registry = NULL,
     # once the credential has been handed over.
     auth = reg$auth
   ), class = "getaca_resolution")
+}
+
+# The policy a registry is read under. The option and the environment variable
+# take any string, so what they hold is checked where it is about to be used.
+policy_for <- function(reg, policy = NULL) {
+  policy <- policy %||% effective_policy(reg$policy)
+  if (!is_string(policy) || !policy %in% POLICIES) err_policy(policy)
+  policy
 }
 
 #' @export
@@ -300,7 +301,7 @@ getaca_pin <- function(packages, path = pin_file()) {
       warning(sprintf("package '%s' ships no getaca registry; skipped", p), call. = FALSE)
       next
     }
-    pins[[p]] <- if (identical(effective_policy(reg$policy), "current")) {
+    pins[[p]] <- if (identical(policy_for(reg), "current")) {
       remote_channel(reg)
     } else {
       reg

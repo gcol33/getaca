@@ -28,6 +28,9 @@
 #'     for that the registry in force does not declare. The registry is sound
 #'     and the request is not, so the message lists what is declared. Inherits
 #'     from `getaca_error_invalid_registry`. actor: user.}
+#'   \item{`getaca_error_policy`}{The policy in force, from the `policy`
+#'     argument, the `getaca.policy` option or `GETACA_POLICY`, is not one of
+#'     the four. Inherits from `getaca_error_invalid_registry`. actor: user.}
 #'   \item{`getaca_error_declaration`}{Several independent mirrors agreed with
 #'     each other and disagreed with the declared checksum. actor: author.}
 #'   \item{`getaca_error_composition`}{Every declared part arrived and matched
@@ -265,6 +268,26 @@ err_undeclared <- function(package, name, version = NULL, has, call = NULL) {
     actor = "user",
     data = list(problems = problem, package = package, name = name,
                 version = version, has = has),
+    call = call
+  )
+}
+
+# A policy nobody defined. It sits below the registry class for the reason
+# err_undeclared() does.
+err_policy <- function(policy, call = NULL) {
+  problem <- sprintf("Unknown resolution policy '%s'; one of %s.",
+                     paste(format(policy), collapse = ", "),
+                     paste(sprintf("\"%s\"", POLICIES), collapse = ", "))
+  getaca_abort(
+    c("getaca_error_policy", "getaca_error_invalid_registry"),
+    c(
+      problem,
+      "",
+      "Action: correct whichever of these set it: the `policy` argument, the",
+      "`getaca.policy` option, or the GETACA_POLICY environment variable."
+    ),
+    actor = "user",
+    data = list(problems = problem, policy = policy),
     call = call
   )
 }

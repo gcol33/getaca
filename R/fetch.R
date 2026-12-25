@@ -383,6 +383,9 @@ getaca_info <- function(name, package = NULL, registry = NULL, version = NULL,
   )
   if (!inherits(res, "condition")) return(resolved_entry(res, processed))
 
+  # No policy to look under is not an answer about the cache.
+  if (inherits(res, "getaca_error_policy")) stop(res)
+
   # Not declared where resolution looked, which for an explicit version leaves
   # the cache itself to say whether those bytes are here.
   owner <- if (is.null(registry)) package else registry$package

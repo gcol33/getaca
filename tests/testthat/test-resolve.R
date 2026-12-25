@@ -292,10 +292,10 @@ test_that("a policy that is not one is refused by name, wherever it was set", {
   ))
 
   expect_error(resolve_resource("res", registry = reg, policy = "curent"),
-               "unknown resolution policy 'curent'")
+               "Unknown resolution policy 'curent'")
   withr::local_envvar(list(GETACA_POLICY = "Bundled"))
   expect_error(resolve_resource("res", registry = reg),
-               "unknown resolution policy 'Bundled'")
+               "Unknown resolution policy 'Bundled'")
 })
 
 test_that("asking for what is not declared is the caller's mistake, and says so", {
@@ -322,4 +322,27 @@ test_that("asking for what is not declared is the caller's mistake, and says so"
   # The class these were first raised under still catches both.
   expect_s3_class(version, "getaca_error_invalid_registry")
   expect_s3_class(name, "getaca_error_invalid_registry")
+})
+
+test_that("an unknown policy is a classed mistake of the caller's", {
+  cache <- local_cache()
+  withr::local_envvar(list(NOT_CRAN = "true", GETACA_OFFLINE = "",
+                           GETACA_POLICY = ""))
+  withr::local_options(list(getaca.policy = NULL))
+  f <- seed_file(withr::local_tempdir())
+  reg <- demo_registry(f$sha256)
+  seed_cache(reg, f)
+
+  err <- tryCatch(getaca("res", registry = reg, policy = "curent"),
+                  getaca_error = function(e) e)
+  expect_s3_class(err, "getaca_error_policy")
+  expect_s3_class(err, "getaca_error_invalid_registry")
+  expect_equal(err$actor, "user")
+  expect_equal(err$policy, "curent")
+  expect_no_match(conditionMessage(err), "maintainer")
+
+  # A cached explicit version does not stand in for a policy that means nothing.
+  version <- reg$resources[[1]]$version
+  expect_error(getaca_info("res", registry = reg, version = version, policy = "curent"),
+               class = "getaca_error_policy")
 })
